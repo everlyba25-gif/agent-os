@@ -1,0 +1,42 @@
+2026-12-07 18:05:37,339 ERROR:searx.engines: loading engine ahmia failed: set engine to inactive!
+2026-12-07 18:05:37,650 ERROR:searx.engines: loading engine torch failed: set engine to inactive!
+2026-12-07 18:05:37,756 WARNING:searx.botdetection.config: missing config file: /Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/limiter.toml
+ * Serving Flask app 'webapp'
+ * Debug mode: off
+2026-12-07 18:05:38,055 WARNING:searx.network.wikidata: HTTP Request failed: GET https://query.wikidata.org/sparql?query=%0ASELECT+%3Fitem+%3Fname%0AWHERE+%7B%0A++++%7B%0A++++++SELECT+%3Fitem%0A++++++WHERE+%7B+%3Fitem+wdt%3AP279%2A+wd%3AQ12132+%7D%0A++++%7D+UNION+%7B%0A++++++VALUES+%3Fitem+%7B+wd%3AP571+wd%3AP576+wd%3AP580+wd%3AP582+wd%3AP569+wd%3AP570+wd%3AP619+wd%3AP620+wd%3AP27+wd%3AP495+wd%3AP17+wd%3AP159+wd%3AP36+wd%3AP35+wd%3AP6+wd%3AP122+wd%3AP37+wd%3AP1082+wd%3AP2046+wd%3AP281+wd%3AP38+wd%3AP2048+wd%3AP400+wd%3AP50+wd%3AP170+wd%3AP57+wd%3AP175+wd%3AP178+wd%3AP162+wd%3AP176+wd%3AP58+wd%3AP272+wd%3AP264+wd%3AP123+wd%3AP449+wd%3AP750+wd%3AP86+wd%3AP577+wd%3AP136+wd%3AP364+wd%3AP212+wd%3AP957+wd%3AP275+wd%3AP277+wd%3AP348+wd%3AP840+wd%3AP1098+wd%3AP282+wd%3AP1018+wd%3AP218+wd%3AP169+wd%3AP112+wd%3AP1454+wd%3AP137+wd%3AP1029+wd%3AP225+wd%3AP274+wd%3AP1346+wd%3AP1120+wd%3AP498+wd%3AP856+wd%3AP1324+wd%3AP1581+%7D%0A++++%7D%0A++++OPTIONAL+%7B+%3Fitem+rdfs%3Alabel+%3Fname.+%7D%0A%7D%0A
+2026-12-07 18:05:38,057 ERROR:searx.searx.search.processor: Init method of engine wikidata failed due to an exception.
+Traceback (most recent call last):
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/search/processors/abstract.py", line 155, in init_engine
+    init_ok = self.engine.init(eng_setting)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/engines/wikidata.py", line 830, in init
+    init_wikidata_properties()
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/engines/wikidata.py", line 852, in init_wikidata_properties
+    jsonresponse = send_wikidata_query(query, **kwargs)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/engines/wikidata.py", line 471, in send_wikidata_query
+    http_response = get(SPARQL_ENDPOINT_URL + "?" + urlencode({"query": query}), headers=get_headers(), **kwargs)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/network/__init__.py", line 175, in get
+    return request('get', url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/network/__init__.py", line 106, in request
+    return future.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.12/3.12.13/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/_base.py", line 456, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Cellar/python@3.12/3.12.13/Frameworks/Python.framework/Versions/3.12/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/network/network.py", line 304, in request
+    return await self.call_client(False, method, url, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/network/network.py", line 287, in call_client
+    return self.patch_response(response, do_raise_for_httperror)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/network/network.py", line 256, in patch_response
+    raise_for_httperror(response)
+  File "/Users/dmhoang/.gemini/antigravity/scratch/agent-os/searxng_local/searx/network/raise_for_httperror.py", line 76, in raise_for_httperror
+    raise SearxEngineAccessDeniedException(message='HTTP error ' + str(resp.status_code))
+searx.exceptions.SearxEngineAccessDeniedException: HTTP error 403 (suspended_time=180)
+2026-12-07 18:05:38,122 ERROR:searx.search.processors: can't register engine processor: wikidata (init failed)
