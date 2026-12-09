@@ -1,0 +1,882 @@
+/* ==========================================================================
+   Living Spaces Collaborative Studio Suite CSS
+   Multi-theme & Universal Design Tokens for Agent-OS
+   ========================================================================== */
+
+.ls-workspace {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-color, #f6f8fa);
+  color: var(--text-primary, #24292f);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+/* ── 1. Left Sidebar Tree ── */
+.ls-sidebar {
+  width: 290px;
+  min-width: 290px;
+  max-width: 340px;
+  height: 100%;
+  border-right: 1px solid var(--border-color, #d0d7de);
+  background: var(--sidebar-bg, #f6f8fa);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  user-select: none;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.ls-sidebar-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--sidebar-bg, #f6f8fa);
+  box-sizing: border-box;
+}
+
+.ls-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--text-primary, #24292f);
+  letter-spacing: -0.2px;
+}
+
+.ls-search-container {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  box-sizing: border-box;
+  position: relative;
+}
+
+.ls-search-input {
+  width: 100%;
+  padding: 6px 10px 6px 30px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color, #d0d7de);
+  background: var(--panel-bg, #ffffff);
+  font-size: 0.82rem;
+  outline: none;
+  color: var(--text-primary, #24292f);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.ls-search-input:focus {
+  border-color: var(--accent-color, #0969da);
+  box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.15);
+}
+
+.ls-search-icon {
+  position: absolute;
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary, #57606a);
+  pointer-events: none;
+}
+
+.ls-tree-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 6px;
+  box-sizing: border-box;
+}
+
+.ls-space-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary, #24292f);
+  transition: background 0.15s ease;
+  margin-bottom: 2px;
+}
+
+.ls-space-row:hover {
+  background: var(--hover-bg, #f3f4f6);
+}
+
+.ls-space-row.selected {
+  background: var(--active-bg, #f0f4f9);
+  color: var(--accent-color, #0969da);
+}
+
+.ls-pages-container {
+  margin-left: 18px;
+  padding-left: 8px;
+  border-left: 1px dashed var(--border-color, #d0d7de);
+  margin-top: 2px;
+  margin-bottom: 6px;
+}
+
+.ls-page-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--text-primary, #24292f);
+  transition: all 0.15s ease;
+  margin-bottom: 2px;
+}
+
+.ls-page-row:hover {
+  background: var(--hover-bg, #f3f4f6);
+}
+
+.ls-page-row.active {
+  background: var(--accent-color, #0969da);
+  color: #ffffff !important;
+}
+
+.ls-page-row.active svg {
+  color: #ffffff !important;
+}
+
+.ls-page-badge {
+  font-size: 0.68rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-secondary, #57606a);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+[data-theme='dark'] .ls-page-badge {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary, #8b949e);
+}
+
+.ls-page-row.active .ls-page-badge {
+  background: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+}
+
+/* ── 2. Center Content & Editor ── */
+.ls-main-content {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  background: var(--panel-bg, #ffffff);
+  box-sizing: border-box;
+}
+
+.ls-empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-secondary, #57606a);
+  box-sizing: border-box;
+}
+
+.ls-empty-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: rgba(9, 105, 218, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-color, #0969da);
+  margin-bottom: 16px;
+}
+
+.ls-editor-header {
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--panel-bg, #ffffff);
+  gap: 16px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.ls-title-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary, #24292f);
+  outline: none;
+  padding: 4px 0;
+  transition: border-color 0.15s ease;
+  min-width: 0;
+}
+
+.ls-title-input:focus {
+  border-bottom-color: var(--accent-color, #0969da);
+}
+
+.ls-tab-switcher {
+  display: flex;
+  background: var(--bg-color, #f6f8fa);
+  border-radius: 8px;
+  padding: 3px;
+  border: 1px solid var(--border-color, #d0d7de);
+  gap: 2px;
+}
+
+.ls-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--text-secondary, #57606a);
+  background: transparent;
+  transition: all 0.15s ease;
+}
+
+.ls-tab-btn.active {
+  background: var(--panel-bg, #ffffff);
+  color: var(--accent-color, #0969da);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.ls-editor-body {
+  flex: 1;
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.ls-textarea-pane {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ls-textarea {
+  width: 100%;
+  height: 100%;
+  padding: 20px;
+  background: var(--panel-bg, #ffffff);
+  color: var(--text-primary, #24292f);
+  font-family: 'Geist Mono', 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  border: none;
+  outline: none;
+  resize: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.ls-preview-pane {
+  flex: 1;
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px 32px;
+  background: var(--bg-color, #f6f8fa);
+  color: var(--text-primary, #24292f);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* ── 3. Buttons & Controls ── */
+.ls-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+
+.ls-btn-primary {
+  background: var(--accent-color, #0969da);
+  color: #ffffff;
+  border: none;
+}
+
+.ls-btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.ls-btn-success {
+  background: #1a7f37;
+  color: #ffffff;
+  border: none;
+}
+
+.ls-btn-secondary {
+  background: var(--panel-bg, #ffffff);
+  border: 1px solid var(--border-color, #d0d7de);
+  color: var(--text-primary, #24292f);
+}
+
+.ls-btn-secondary:hover {
+  background: var(--hover-bg, #f3f4f6);
+}
+
+.ls-btn-icon {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary, #57606a);
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.ls-btn-icon:hover {
+  background: var(--hover-bg, #f3f4f6);
+  color: var(--text-primary, #24292f);
+}
+
+/* ── 4. Floating AI Toolbar & Copilot Drawer ── */
+.ls-floating-toolbar {
+  position: fixed;
+  z-index: 1000;
+  background: var(--panel-bg, #ffffff);
+  color: var(--text-primary, #24292f);
+  border: 1px solid var(--border-color, #d0d7de);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  backdrop-filter: blur(12px);
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .ls-floating-toolbar {
+  background: rgba(22, 27, 34, 0.95);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.ls-copilot-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 400px;
+  z-index: 1100;
+  background: var(--panel-bg, #ffffff);
+  border-left: 1px solid var(--border-color, #d0d7de);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+[data-theme='dark'] .ls-copilot-drawer {
+  background: var(--sidebar-bg, #161b22);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.45);
+}
+
+/* ── 5. Revision History Drawer ── */
+.ls-history-drawer {
+  width: 320px;
+  min-width: 320px;
+  border-left: 1px solid var(--border-color, #d0d7de);
+  background: var(--sidebar-bg, #f6f8fa);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  font-size: 0.82rem;
+}
+
+.ls-history-header {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--sidebar-bg, #f6f8fa);
+}
+
+.ls-history-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #d0d7de);
+  background: var(--panel-bg, #ffffff);
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ls-history-card:hover {
+  border-color: var(--accent-color, #0969da);
+}
+
+.ls-history-card.selected {
+  border-color: var(--accent-color, #0969da);
+  background: rgba(9, 105, 218, 0.06);
+}
+
+/* ── 6. Modals (Create Space, Create Page, Export Publication) ── */
+.ls-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: var(--modal-backdrop, rgba(15, 23, 42, 0.45));
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.ls-modal-card {
+  background: var(--panel-bg, #ffffff);
+  border: 1px solid var(--border-color, #d0d7de);
+  border-radius: 16px;
+  width: 520px;
+  max-width: 100%;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.ls-modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--card-bg, #ffffff);
+  box-sizing: border-box;
+}
+
+.ls-modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+.ls-modal-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border-color, #d0d7de);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  background: var(--bg-color, #f6f8fa);
+  box-sizing: border-box;
+}
+
+.ls-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ls-form-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-primary, #24292f);
+}
+
+.ls-form-input {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #d0d7de);
+  background: var(--input-bg, #ffffff);
+  color: var(--text-primary, #24292f);
+  font-size: 0.84rem;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease;
+}
+
+.ls-form-input:focus {
+  border-color: var(--accent-color, #0969da);
+}
+
+/* ==========================================================================
+   Ultra-Sleek 1px Panel Resizer with Invisible Grab Area
+   ========================================================================== */
+.ls-resizer-line {
+  width: 1px !important;
+  min-width: 1px !important;
+  position: relative;
+  background: var(--border-color, #d0d7de);
+  cursor: col-resize;
+  user-select: none;
+  flex-shrink: 0;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+  z-index: 25;
+}
+
+/* Invisible hit area 8px wide for effortless mouse grabbing */
+.ls-resizer-line::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  right: -4px;
+  cursor: col-resize;
+}
+
+.ls-resizer-line:hover,
+.ls-resizer-line.is-resizing {
+  background: var(--accent-color, #0969da) !important;
+  box-shadow: 0 0 4px rgba(9, 105, 218, 0.4);
+}
+
+/* ==========================================================================
+   Hover-Only Vertical Scrollbars (Hidden by default, smooth on mouse over)
+   ========================================================================== */
+.ls-tree-list,
+.ls-textarea,
+.ls-preview-pane,
+.ls-copilot-messages,
+.ls-history-list,
+.ls-hover-scroll {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent !important;
+  transition: scrollbar-color 0.2s ease;
+}
+
+.ls-tree-list:hover,
+.ls-textarea:hover,
+.ls-preview-pane:hover,
+.ls-copilot-messages:hover,
+.ls-history-list:hover,
+.ls-hover-scroll:hover {
+  scrollbar-color: var(--scrollbar-thumb, rgba(148, 163, 184, 0.45)) transparent !important;
+}
+
+.ls-tree-list::-webkit-scrollbar,
+.ls-textarea::-webkit-scrollbar,
+.ls-preview-pane::-webkit-scrollbar,
+.ls-copilot-messages::-webkit-scrollbar,
+.ls-history-list::-webkit-scrollbar,
+.ls-hover-scroll::-webkit-scrollbar {
+  width: 6px !important;
+}
+
+.ls-tree-list::-webkit-scrollbar-track,
+.ls-textarea::-webkit-scrollbar-track,
+.ls-preview-pane::-webkit-scrollbar-track,
+.ls-copilot-messages::-webkit-scrollbar-track,
+.ls-history-list::-webkit-scrollbar-track,
+.ls-hover-scroll::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.ls-tree-list::-webkit-scrollbar-thumb,
+.ls-textarea::-webkit-scrollbar-thumb,
+.ls-preview-pane::-webkit-scrollbar-thumb,
+.ls-copilot-messages::-webkit-scrollbar-thumb,
+.ls-history-list::-webkit-scrollbar-thumb,
+.ls-hover-scroll::-webkit-scrollbar-thumb {
+  background: transparent !important;
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+.ls-tree-list:hover::-webkit-scrollbar-thumb,
+.ls-textarea:hover::-webkit-scrollbar-thumb,
+.ls-preview-pane:hover::-webkit-scrollbar-thumb,
+.ls-copilot-messages:hover::-webkit-scrollbar-thumb,
+.ls-history-list:hover::-webkit-scrollbar-thumb,
+.ls-hover-scroll:hover::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb, rgba(148, 163, 184, 0.45)) !important;
+}
+
+.ls-tree-list:hover::-webkit-scrollbar-thumb:hover,
+.ls-textarea:hover::-webkit-scrollbar-thumb:hover,
+.ls-preview-pane:hover::-webkit-scrollbar-thumb:hover,
+.ls-copilot-messages:hover::-webkit-scrollbar-thumb:hover,
+.ls-history-list:hover::-webkit-scrollbar-thumb:hover,
+.ls-hover-scroll:hover::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover, rgba(148, 163, 184, 0.75)) !important;
+}
+
+/* ==========================================================================
+   WYSIWYG Rich-Text Editor Styling
+   ========================================================================== */
+.ls-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #57606a);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ls-tool-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text-primary, #24292f);
+}
+
+.ls-tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ls-tool-btn.active {
+  background: rgba(9, 105, 218, 0.12);
+  color: var(--accent-color, #0969da);
+}
+
+.ls-popup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary, #24292f);
+  cursor: pointer;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+  user-select: none;
+}
+
+.ls-popup-pill:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.ls-popup-dropdown {
+  animation: fadeIn 0.12s ease-out;
+}
+
+.ls-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary, #24292f);
+  cursor: pointer;
+  font-size: 0.78rem;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+  white-space: nowrap;
+}
+
+.ls-dropdown-item:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--accent-color, #0969da);
+}
+
+.ls-wysiwyg-content {
+  color: var(--text-primary, #24292f);
+  outline: none;
+}
+
+.ls-wysiwyg-content[data-placeholder]:empty::before {
+  content: attr(data-placeholder);
+  color: var(--text-secondary, #8c959f);
+  pointer-events: none;
+  font-style: italic;
+}
+
+.ls-wysiwyg-content h1 {
+  font-size: 1.85rem;
+  font-weight: 700;
+  margin-top: 1.2rem;
+  margin-bottom: 0.6rem;
+  line-height: 1.3;
+  color: var(--text-primary, #24292f);
+  border-bottom: 1px solid var(--border-color, #d0d7de);
+  padding-bottom: 0.3rem;
+}
+
+.ls-wysiwyg-content h2 {
+  font-size: 1.45rem;
+  font-weight: 700;
+  margin-top: 1.1rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.35;
+  color: var(--text-primary, #24292f);
+  border-bottom: 1px solid var(--border-color, #eaeef2);
+  padding-bottom: 0.25rem;
+}
+
+.ls-wysiwyg-content h3 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  margin-top: 0.9rem;
+  margin-bottom: 0.4rem;
+  line-height: 1.4;
+  color: var(--text-primary, #24292f);
+}
+
+.ls-wysiwyg-content p {
+  margin: 0.6rem 0;
+  line-height: 1.75;
+}
+
+.ls-wysiwyg-content blockquote {
+  border-left: 3px solid var(--accent-color, #0969da);
+  margin: 0.8rem 0;
+  padding: 6px 16px;
+  background: var(--bg-color, rgba(9, 105, 218, 0.04));
+  border-radius: 0 6px 6px 0;
+  color: var(--text-secondary, #57606a);
+  font-style: italic;
+}
+
+.ls-wysiwyg-content ul,
+.ls-wysiwyg-content ol {
+  margin: 0.6rem 0;
+  padding-left: 24px;
+}
+
+.ls-wysiwyg-content li {
+  margin-bottom: 4px;
+  line-height: 1.6;
+}
+
+.ls-wysiwyg-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-color, #d0d7de);
+}
+
+.ls-wysiwyg-table th {
+  background: var(--bg-color, #f6f8fa);
+  color: var(--text-primary, #24292f);
+  font-weight: 600;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #d0d7de);
+  text-align: left;
+}
+
+.ls-wysiwyg-table td {
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #d0d7de);
+  color: var(--text-primary, #24292f);
+}
+
+.ls-wysiwyg-table tr:nth-child(even) {
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.ls-wysiwyg-code {
+  background: #1e1e2e;
+  color: #cdd6f4;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-family: 'Geist Mono', 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  margin: 1rem 0;
+}
+
+.ls-inline-code {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--accent-color, #0969da);
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: 'Geist Mono', 'JetBrains Mono', Menlo, Monaco, Consolas, monospace;
+  font-size: 0.86em;
+}
+
+.ls-wysiwyg-content hr {
+  border: none;
+  border-top: 1px solid var(--border-color, #d0d7de);
+  margin: 1.5rem 0;
+}
+
+/* ==========================================================================
+   Floating AI Copilot Trigger Icon
+   ========================================================================== */
+.ls-copilot-floating-icon {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, var(--accent-color, #0969da), #8250df);
+  color: #ffffff;
+  border: none;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.82rem;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
+}
+
+.ls-copilot-floating-icon:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 6px 22px rgba(130, 80, 223, 0.35);
+}
+
+.ls-copilot-floating-icon:active {
+  transform: translateY(0) scale(0.98);
+}
