@@ -1,0 +1,154 @@
+{
+  "crew_id": "video-dubbing-online",
+  "label": "Video Dubbing: Online Preview",
+  "description": "Dịch và lồng tiếng Việt trực tuyến cho video YouTube/local (chia block phụ đề dịch song song, tổng hợp giọng nói đa luồng và xuất trình phát preview_player.html độc lập).",
+  "tasks": [
+    {
+      "id": "download-source",
+      "type": "agent",
+      "label": "Chuẩn bị phụ đề hoặc video đầu vào",
+      "prompt": "Chuẩn bị input source `{{input_source*}}`.\n1. Nếu là URL YouTube (bắt đầu bằng `http://` hoặc `https://`): gọi ĐÚNG 1 LẦN tool `run_skill(skill_name='video-audio-tools', action='download_youtube', action_args='--url {{input_source*}} --output dubbing_input.mp4 --subtitles --subtitles-output dubbing_transcript_en.json --audio-output dubbing_original_audio.wav --mode preview')`.\n2. Nếu là đường dẫn file local: dùng `terminal` chạy `cp \"{{input_source*}}\" dubbing_input.mp4`.\n3. Kiểm tra ĐÚNG kết quả trả về từ bước trên:\n   - Nếu output của `run_skill` có `[SUBTITLES_STATUS] AVAILABLE` (hoặc tạo thành công `dubbing_transcript_en.json`): trả về `SUBTITLES_STATUS: RETRIEVED`.\n   - Ngược lại (nếu thấy `[SUBTITLES_STATUS] NOT_FOUND` hoặc là file local chưa có phụ đề): trả về `SUBTITLES_STATUS: NOT_FOUND`.\n\nQUY TẮC BẮT BUỘC:\n- TUYỆT ĐỐI CẤM dùng `sandbox_execute`, `web_search`, `read_file`, `write_file`.\n- Không được bịa `SUBTITLES_STATUS: RETRIEVED` nếu `[SUBTITLES_STATUS]` là `NOT_FOUND`.",
+      "x": 80,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "check-subtitles",
+      "type": "router",
+      "label": "Kiểm tra có sẵn phụ đề không?",
+      "condition": "Did download-source output SUBTITLES_STATUS: RETRIEVED? Answer YES only if SUBTITLES_STATUS: RETRIEVED is present; answer NO if SUBTITLES_STATUS: NOT_FOUND.",
+      "x": 340,
+      "y": 240,
+      "toolName": "",
+      "condition_field": "Did download-source output SUBTITLES_STATUS: RETRIEVED? Answer YES only if SUBTITLES_STATUS: RETRIEVED is present; answer NO if SUBTITLES_STATUS: NOT_FOUND."
+    },
+    {
+      "id": "extract-audio",
+      "type": "agent",
+      "label": "Chuẩn bị audio (khi không có sub)",
+      "prompt": "Kiểm tra xem `dubbing_original_audio.wav` đã được `download_youtube` tải sẵn chưa bằng `terminal` (`ls -la dubbing_original_audio.wav 2>/dev/null || echo MISSING`).\n- Nếu đã tồn tại: trả về ngay `AUDIO_READY: dubbing_original_audio.wav`.\n- Nếu `MISSING` (do nguồn là file video local `dubbing_input.mp4`): gọi `run_skill(skill_name='video-audio-tools', action='extract_audio', action_args='--input dubbing_input.mp4 --output dubbing_original_audio.wav')`.",
+      "x": 560,
+      "y": 430,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "transcribe",
+      "type": "agent",
+      "label": "STT bằng Whisper (khi không có sub)",
+      "prompt": "Gọi `run_skill(skill_name='whisper-stt', action='transcribe', action_args='--input dubbing_original_audio.wav --output dubbing_transcript_en.json --language en --model {{whisper_model|base|tiny,base,small,medium,large-v3}}')` để tạo file transcript tiếng Anh.",
+      "x": 800,
+      "y": 430,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "split-subtitles",
+      "type": "tool",
+      "label": "Chia nhỏ phụ đề theo block",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools split_subtitles --input dubbing_transcript_en.json --output-dir sub_blocks --block-size 40 --overlap 3",
+      "x": 800,
+      "y": 200,
+      "condition": ""
+    },
+    {
+      "id": "translate-parallel",
+      "type": "for_each",
+      "label": "Dịch EN → VI song song từng block",
+      "items_source": "nodes.split-subtitles",
+      "concurrency_limit": 3,
+      "prompt": "Bạn đang dịch 1 block phụ đề: {{item}}.\n1. Dùng `read_file` đọc file `input_file` trong đối tượng JSON trên.\n2. Tham khảo `context_before` để giữ mạch văn, rồi dịch toàn bộ các câu trong `segments` từ tiếng Anh sang tiếng Việt tự nhiên, súc tích, chuẩn văn nói để khớp nhịp thuyết minh (start/end).\n3. Giữ nguyên `id`, `start`, `end` của từng segment và dùng `write_file` ghi kết quả JSON hợp lệ dạng {\"segments\": [...]} vào đúng đường dẫn `output_file` trong đối tượng trên.\n4. Trả về ngắn gọn tên file `output_file` đã ghi.",
+      "x": 1060,
+      "y": 200,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "merge-subtitles",
+      "type": "tool",
+      "label": "Ghép các block phụ đề đã dịch",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools merge_subtitles --input-dir sub_blocks --pattern \"*_vi.json\" --output dubbing_transcript_vi.json",
+      "x": 1215,
+      "y": 315,
+      "condition": ""
+    },
+    {
+      "id": "tts-generate",
+      "type": "tool",
+      "label": "Tổng hợp giọng nói tiếng Việt",
+      "toolName": "run_skill",
+      "prompt": "tts synthesize --input dubbing_transcript_vi.json --output dubbing_vi_audio.mp3 --language vi --engine {{tts_engine|piper|piper,edge,system}}",
+      "x": 1185,
+      "y": 525,
+      "condition": ""
+    },
+    {
+      "id": "generate-preview-html",
+      "type": "tool",
+      "label": "Xuất Preview Player HTML độc lập",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools generate_preview_html --video {{input_source*}} --audio dubbing_vi_audio.mp3 --en-sub dubbing_transcript_en.json --vi-sub dubbing_transcript_vi.json --output preview_player.html",
+      "x": 1185,
+      "y": 705,
+      "condition": ""
+    },
+    {
+      "id": "preview",
+      "type": "output",
+      "label": "Tổng hợp kết quả Lồng tiếng",
+      "prompt": "Tổng hợp kết quả thực tế của phiên lồng tiếng từ các bước trước (nguồn video `{{input_source*}}`, TTS engine `{{tts_engine|piper}}`, file audio `dubbing_vi_audio.mp3`, trình phát độc lập `preview_player.html`, số đoạn phụ đề đã xử lý).\nCó thể đọc 30 dòng đầu của `dubbing_transcript_vi.json` bằng `read_file` để trích dẫn 5 câu phụ đề tiếng Việt đầu tiên làm ví dụ minh họa.\n\nQUY TẮC BẮT BUỘC:\n- **KHÔNG gọi `write_file`** để tự viết HTML hay file mới (file `preview_player.html` đã được tạo sẵn ở bước trước).\n- Trả về trực tiếp bản tóm tắt Markdown gọn đẹp để hiển thị trên panel kết quả.",
+      "x": 1530,
+      "y": 390,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "dubbing_summary.md"
+    }
+  ],
+  "edges": [
+    {
+      "from": "download-source",
+      "to": "check-subtitles"
+    },
+    {
+      "from": "check-subtitles",
+      "to": "split-subtitles",
+      "label": "YES"
+    },
+    {
+      "from": "check-subtitles",
+      "to": "extract-audio",
+      "label": "NO"
+    },
+    {
+      "from": "extract-audio",
+      "to": "transcribe"
+    },
+    {
+      "from": "transcribe",
+      "to": "split-subtitles"
+    },
+    {
+      "from": "split-subtitles",
+      "to": "translate-parallel"
+    },
+    {
+      "from": "translate-parallel",
+      "to": "merge-subtitles"
+    },
+    {
+      "from": "merge-subtitles",
+      "to": "tts-generate"
+    },
+    {
+      "from": "tts-generate",
+      "to": "generate-preview-html"
+    },
+    {
+      "from": "generate-preview-html",
+      "to": "preview"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# Agent Guidelines & Workspace Rules
+
+This file defines global instructions for all AI agents working on the `agent-os` project.
+
+## 1. Rules for the Application Runtime (Quy tắc phát triển mã nguồn ứng dụng khi chạy - Runtime)
+- **Rule**: Khi phát triển hoặc sửa đổi mã nguồn của ứng dụng `agent-os` (bao gồm các routers, backend, scripts, tools), phải cấu hình và đảm bảo rằng: **Tất cả các tệp tin do ứng dụng/skills tạo ra khi chạy (báo cáo, ghi chép, file nháp...) bắt buộc phải nằm trong thư mục `temp/`**, ngoại trừ trường hợp người dùng chỉ định cụ thể hoặc tệp đó là do các skills tạo ra trong chính thư mục của nó hoặc là thành phần cấu trúc bắt buộc cho runtime của hệ thống.
+- **Agent Permission**: Agent (AI trợ lý) có toàn quyền tạo, chỉnh sửa hoặc quản lý tệp tin ở bất kỳ đâu trong phạm vi thư mục dự án `/Users/dmhoang/.gemini/antigravity/scratch/agent-os` để phục vụ công việc lập trình và phát triển.
+
+## 2. Project Boundaries (Ranh giới Dự án & Quyền truy cập)
+- **Scope**: The active workspace is `/Users/dmhoang/.gemini/antigravity/scratch/agent-os`.
+- **Constraint**: Trừ khi người dùng yêu cầu CỤ THỂ, Agent không được truy cập mã nguồn hoặc tệp tin bên ngoài thư mục của dự án (thư mục khác hoặc URL).
+- **Read-Only Outside Project**: Nếu có yêu cầu cụ thể để truy cập ngoài dự án, Agent CHỈ ĐƯỢC PHÉP ĐỌC (READ-ONLY) và tuyệt đối không được phép chỉnh sửa hay ghi đè mã nguồn bên ngoài thư mục dự án.

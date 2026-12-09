@@ -1,0 +1,98 @@
+{
+  "crew_id": "video-dubbing-en-vi",
+  "label": "Video Dubbing: English → Vietnamese",
+  "description": "Pipeline dịch và thay thế giọng thuyết minh tiếng Anh sang tiếng Việt (hỗ trợ video dài bằng cách chia block phụ đề và dịch song song). Sử dụng: yt-dlp → faster-whisper → LLM for_each → TTS → ffmpeg.",
+  "variables": {
+    "input_source": {
+      "label": "Input Source",
+      "description": "YouTube URL hoặc đường dẫn file local (ví dụ: https://youtu.be/xxx hoặc my_video.mp4)",
+      "default": "https://youtu.be/REPLACE_WITH_VIDEO_ID"
+    },
+    "job_prefix": {
+      "label": "Job Prefix",
+      "description": "Tiền tố cho các file tạm trung gian (ví dụ: dubbing, ep1, lecture)",
+      "default": "dubbing"
+    },
+    "output_video": {
+      "label": "Output Video Name",
+      "description": "Tên file video đầu ra (với thuyết minh tiếng Việt). Chỉ nhập tên file, ví dụ: output_dubbed_vi.mp4",
+      "default": "output_dubbed_vi.mp4"
+    },
+    "whisper_model": {
+      "label": "Whisper Model",
+      "description": "Kích thước model Whisper: tiny, base, small, medium, large-v3",
+      "default": "base"
+    },
+    "tts_voice": {
+      "label": "TTS Voice",
+      "description": "Giọng Edge-TTS tiếng Việt",
+      "default": "vi-VN-HoaiMyNeural"
+    }
+  },
+  "tasks": [
+    {
+      "id": "download-or-use-local",
+      "type": "agent",
+      "label": "Chuẩn bị video đầu vào",
+      "prompt": "Kiểm tra input source: '{{input_source*}}' với tiền tố '{{job_prefix|dubbing}}'.\n- Nếu là URL YouTube (bắt đầu bằng http:// hoặc https://): GỌI NGAY tool run_skill('video-audio-tools', 'download_youtube', '--url {{input_source}} --output {{job_prefix|dubbing}}_input.mp4 --subtitles --subtitles-output {{job_prefix|dubbing}}_subtitles_en.json') để download video và subtitles (nếu có).\n- Nếu là file local: copy file đó thành '{{job_prefix|dubbing}}_input.mp4', kiểm tra file có tồn tại không.\nSau đó ghi vào file '{{job_prefix|dubbing}}_source_info.json' bằng tool write_file: {\"video_path\": \"{{job_prefix|dubbing}}_input.mp4\", \"has_subtitles\": true/false, \"subtitles_path\": \"{{job_prefix|dubbing}}_subtitles_en.json\", \"output_video\": \"{{output_video}}\"}.\nCẤM tìm kiếm web, CẤM dùng terminal cd hay tìm file ở các thư mục khác. Nếu tải thất bại thì báo lỗi dừng lại ngay lập tức."
+    },
+    {
+      "id": "extract-audio",
+      "type": "tool",
+      "label": "Tách audio từ video",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools extract_audio --input {{job_prefix|dubbing}}_input.mp4 --output {{job_prefix|dubbing}}_original_audio.wav"
+    },
+    {
+      "id": "transcribe",
+      "type": "agent",
+      "label": "STT hoặc dùng subtitles có sẵn",
+      "prompt": "Đọc file {{job_prefix|dubbing}}_source_info.json.\n- Nếu has_subtitles = true: đọc file {{job_prefix|dubbing}}_subtitles_en.json và copy nội dung sang {{job_prefix|dubbing}}_transcript_en.json bằng write_file. In ra 'Using YouTube subtitles (skipping Whisper STT)'.\n- Nếu has_subtitles = false: dùng run_skill('whisper-stt', 'transcribe', '--input {{job_prefix|dubbing}}_original_audio.wav --output {{job_prefix|dubbing}}_transcript_en.json --language en --model {{whisper_model}}') để transcribe bằng Whisper."
+    },
+    {
+      "id": "split-subtitles",
+      "type": "tool",
+      "label": "Chia nhỏ phụ đề theo block",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools split_subtitles --input {{job_prefix|dubbing}}_transcript_en.json --output-dir sub_blocks --block-size 40 --overlap 3"
+    },
+    {
+      "id": "translate-parallel",
+      "type": "for_each",
+      "label": "Dịch EN → VI song song từng block",
+      "items_source": "nodes.split-subtitles",
+      "concurrency_limit": 3,
+      "prompt": "Bạn đang dịch 1 block phụ đề: {{item}}.\n1. Dùng `read_file` đọc file `input_file` trong đối tượng JSON trên.\n2. Tham khảo `context_before` để giữ mạch văn, rồi dịch toàn bộ các câu trong `segments` từ tiếng Anh sang tiếng Việt tự nhiên, lưu loát, súc tích.\n3. Giữ nguyên `id`, `start`, `end` của từng segment và dùng `write_file` ghi kết quả JSON hợp lệ dạng {\"segments\": [...]} vào đúng đường dẫn `output_file` trong đối tượng trên.\n4. Trả về ngắn gọn tên file `output_file` đã ghi."
+    },
+    {
+      "id": "merge-subtitles",
+      "type": "tool",
+      "label": "Ghép các block phụ đề đã dịch",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools merge_subtitles --input-dir sub_blocks --pattern \"*_vi.json\" --output {{job_prefix|dubbing}}_transcript_vi.json"
+    },
+    {
+      "id": "tts-generate",
+      "type": "tool",
+      "label": "Tạo giọng nói tiếng Việt (TTS)",
+      "toolName": "run_skill",
+      "prompt": "tts-vietnamese synthesize --input {{job_prefix|dubbing}}_transcript_vi.json --output {{job_prefix|dubbing}}_vi_audio.wav --voice {{tts_voice}}"
+    },
+    {
+      "id": "merge-video",
+      "type": "tool",
+      "label": "Ghép video + audio mới",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools merge_audio --video {{job_prefix|dubbing}}_input.mp4 --audio {{job_prefix|dubbing}}_vi_audio.wav --output {{output_video|output_dubbed_vi.mp4}}"
+    }
+  ],
+  "edges": [
+    {"from": "download-or-use-local", "to": "extract-audio"},
+    {"from": "extract-audio", "to": "transcribe"},
+    {"from": "transcribe", "to": "split-subtitles"},
+    {"from": "split-subtitles", "to": "translate-parallel"},
+    {"from": "translate-parallel", "to": "merge-subtitles"},
+    {"from": "merge-subtitles", "to": "tts-generate"},
+    {"from": "tts-generate", "to": "merge-video"}
+  ]
+}

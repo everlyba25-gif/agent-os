@@ -1,0 +1,43 @@
+.git
+.gitignore
+.dockerignore
+.env
+.env.*
+!.env.example
+.encryption_key
+*.key
+
+# Data & SQLite
+*.db
+*.db-shm
+*.db-wal
+agent-os.db
+memory.db
+agent_os.db
+
+# Logs
+*.log
+agent-os.log
+
+# Node & Python virtual environments
+node_modules
+venv
+.venv
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.coverage
+htmlcov
+.benchmarks
+
+# Work directories & artifacts
+temp
+var
+scratch
+docs
+.superpowers
+.clauderules
+.cursorrules
+.antigravitycli

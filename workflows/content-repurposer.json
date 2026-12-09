@@ -1,0 +1,96 @@
+{
+  "crew_id": "content-repurposer",
+  "label": "Một nội dung, nhiều kênh",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Source Content",
+      "prompt": "Đọc nội dung gốc từ file {{source_file|source-content.md}} (chỉ nhập TÊN file, thư mục ./temp/ tự động) và repurpose cho nhiều kênh.\n\nThông tin bổ sung (tùy chọn):\n- Các kênh cần repurpose: {{channels|LinkedIn, Twitter, Newsletter}} (vd: 'LinkedIn, Twitter, Newsletter, Threads'; mặc định: LinkedIn + Twitter + Newsletter)\n- Giọng văn: {{tone|professional nhưng thân thiện}} (vd: 'professional', 'casual', 'humorous'; mặc định: professional nhưng thân thiện)",
+      "x": 80,
+      "y": 340,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n2",
+      "type": "tool",
+      "label": "Read Source",
+      "prompt": "./temp/{{source_file|source-content.md}}",
+      "toolName": "read_file",
+      "x": 360,
+      "y": 345,
+      "condition": ""
+    },
+    {
+      "id": "n3",
+      "type": "agent",
+      "label": "LinkedIn Post Writer",
+      "prompt": "Dựa trên nội dung gốc, viết một LinkedIn post chuyên nghiệp:\n\n**Format:**\n- Hook mạnh (câu đầu phải gây chú ý)\n- 3-5 điểm chính, mỗi điểm một dòng\n- Emoji phù hợp (không lạm dụng)\n- Kết thúc bằng câu hỏi để tăng engagement\n- Hashtags: 3-5 hashtag liên quan\n- Độ dài: 150-300 từ\n\nGiọng văn: Chuyên nghiệp nhưng thân thiện, chia sẻ insight thực tế.",
+      "x": 705,
+      "y": 45,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Twitter/X Thread Writer",
+      "prompt": "Viết một Twitter/X thread từ nội dung gốc:\n\n**Format:**\n1/ [Hook tweet — gây tò mò, max 280 ký tự]\n\n2/ [Điểm 1]\n\n3/ [Điểm 2]\n\n...[5-8 tweets]\n\n[Cuối]/  [CTA + summary]\n\nMỗi tweet phải:\n- Đứng độc lập được\n- Có thông tin giá trị\n- Ngắn gọn, punch\n\nViết bằng tiếng Việt hoặc tiếng Anh tùy theo nội dung gốc.",
+      "x": 705,
+      "y": 330,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n5",
+      "type": "agent",
+      "label": "Newsletter Section Writer",
+      "prompt": "Chuyển nội dung thành một section cho newsletter:\n\n## [Tiêu đề hấp dẫn]\n\n**TL;DR:** [1 câu tóm tắt]\n\n[Nội dung chính — 200-400 từ, có ví dụ, có cấu trúc rõ ràng]\n\n**Key Takeaways:**\n- [Bullet 1]\n- [Bullet 2]\n- [Bullet 3]\n\n**→ Đọc thêm:** [Link nếu có]\n\nTone: Thân thiện, như người bạn đang chia sẻ kiến thức hay.",
+      "x": 735,
+      "y": 600,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n6",
+      "type": "output",
+      "label": "Save All Versions",
+      "prompt": "Gộp tất cả versions (LinkedIn + Twitter Thread + Newsletter) thành một file, mỗi phần có header rõ ràng. Lưu vào temp/repurposed-content.md.",
+      "x": 1050,
+      "y": 315,
+      "toolName": "",
+      "condition": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n2",
+      "to": "n4"
+    },
+    {
+      "from": "n2",
+      "to": "n5"
+    },
+    {
+      "from": "n3",
+      "to": "n6"
+    },
+    {
+      "from": "n4",
+      "to": "n6"
+    },
+    {
+      "from": "n5",
+      "to": "n6"
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "crew_id": "daily-morning-briefing",
+  "label": "Daily Morning Briefing",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Trigger",
+      "prompt": "Bắt đầu ngày mới — tổng hợp bản tin buổi sáng cho ngày {{date}}.\nChủ đề trọng tâm hôm nay: {{topic|AI & Tech}}",
+      "x": 60,
+      "y": 310,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n2",
+      "type": "agent",
+      "label": "Search Strategist",
+      "prompt": "Lập chiến lược truy vấn tìm kiếm tin tức cho bản tin buổi sáng ngày {{date}} với chủ đề trọng tâm `{{topic|AI & Tech}}`.\n\nThực hiện tối đa 1 tool call:\n1. Gọi `memory(action=\"read\", target=\"user\")` để đọc nhanh hồ sơ/mối quan tâm của người dùng (nếu có).\n2. Dựa trên `{{topic|AI & Tech}}` và tháng/năm của ngày `{{date}}`, thiết kế bộ từ khóa tìm kiếm NGẮN GỌN (**tối đa 3–4 từ khóa mỗi query**, KHÔNG dùng AND/OR/ngoặc kép) chia làm 3 nhóm:\n   - **Nhóm A — Global & Spotlight (2–3 queries tiếng Anh ngắn):**\n     + 1–2 query dịch/cô đọng chính xác `{{topic|AI & Tech}}` sang tiếng Anh (kèm năm/tháng hiện tại nếu hữu ích).\n     + 1 query tin AI & Tech nổi bật mới nhất theo tháng/năm của `{{date}}`.\n   - **Nhóm B — Tech Deep-Dive & Papers (2 queries tiếng Anh ngắn):**\n     + 1–2 query tìm thảo luận kỹ thuật, benchmark, GitHub hoặc Hacker News liên quan `{{topic|AI & Tech}}`.\n     + 1 cụm 3–4 từ khóa tiếng Anh chuẩn cho tìm kiếm paper arXiv (nếu chủ đề thuộc AI/CS/khoa học).\n   - **Nhóm C — Vietnam Tech & Macro (2 queries tiếng Việt tách biệt):**\n     + Query C1 (theo chủ đề): 3–4 từ khóa tiếng Việt ngắn gọn sát `{{topic|AI & Tech}}`.\n     + Query C2 (tin chung Việt Nam): 1 query ĐỘC LẬP về tin công nghệ hoặc kinh tế Việt Nam mới nhất (ví dụ `tin cong nghe Viet Nam` hoặc `kinh te Viet Nam moi nhat`), **TUYỆT ĐỐI KHÔNG ghép thêm `{{topic|AI & Tech}}` vào Query C2** để tránh trả về 0 kết quả.\n\nQUY TẮC: Không gọi `web_search`, `web_extract`, `write_file` hay `update_memory`. Trả về trực tiếp kế hoạch truy vấn có cấu trúc để 3 nhánh Researcher chạy song song.",
+      "x": 300,
+      "y": 210,
+      "toolName": "",
+      "condition": "",
+      "max_iterations": 4
+    },
+    {
+      "id": "n3a",
+      "type": "agent",
+      "label": "Global & Spotlight Scout",
+      "prompt": "Nghiên cứu **Nhóm A (Global Tech & Spotlight)** cho chủ đề `{{topic|AI & Tech}}` vào ngày `{{date}}` dựa theo kế hoạch từ `Search Strategist`.\n\nThực hiện trong tối đa 6 lượt gọi tool:\n1. Gọi `web_search` với 2–3 query tiếng Anh ngắn (tối đa 3–4 từ khóa, không dùng AND/OR/ngoặc kép). Nếu query nào trả về `No search results found`, rút gọn còn 2–3 từ khóa cốt lõi và thử lại 1 lần.\n2. Chọn **2–3 URL bài viết cụ thể, uy tín và mới nhất** (tránh trang danh mục/search/index lớn) và gọi `web_extract` để đọc toàn văn, lấy số liệu thực tế và **ngày xuất bản thật** của bài viết.\n3. Trả về trực tiếp Dossier (~1500–2500 ký tự) gồm:\n   - 2–4 điểm tin nổi bật nhất liên quan `{{topic|AI & Tech}}` và tin AI/Tech toàn cầu.\n   - Mỗi mục BẮT BUỘC ghi rõ: **Tiêu đề**, **Ngày đăng thực tế** (ghi rõ `Chưa rõ ngày` nếu bài không có ngày), **Tóm tắt số liệu/cơ chế chính**, và `[Tên nguồn](URL)`.\n\nQUY TẮC: Không gọi `write_file` hay `update_memory`. Không bịa URL, số liệu hay ngày đăng.",
+      "x": 570,
+      "y": 80,
+      "toolName": "",
+      "condition": "",
+      "max_iterations": 8,
+      "output_artifact": "dossier_global.md"
+    },
+    {
+      "id": "n3b",
+      "type": "agent",
+      "label": "Tech Deep-Dive & Papers",
+      "prompt": "Nghiên cứu **Nhóm B (Chiều sâu kỹ thuật, Engineering Blogs & Papers)** cho chủ đề `{{topic|AI & Tech}}` vào ngày `{{date}}` dựa theo kế hoạch từ `Search Strategist`.\n\nThực hiện trong tối đa 6 lượt gọi tool:\n1. Gọi `web_search` (1–2 query ngắn) để tìm bài phân tích kỹ thuật, benchmark, dự án GitHub hoặc thảo luận nổi bật (Hacker News / blog kỹ thuật) liên quan `{{topic|AI & Tech}}`.\n2. Nếu chủ đề thuộc AI, khoa học máy tính hoặc kỹ thuật: gọi `run_skill` với `skill_name=\"arxiv\"`, `action=\"search_arxiv.py\"`, `action_args=\"\\\"<3-4 từ khóa tiếng Anh>\\\" --max 5 --sort date\"` để lấy các paper mới nhất (nếu chủ đề phi kỹ thuật hoặc script lỗi thì bỏ qua và dùng `web_search` thay thế).\n3. Chọn **1–2 URL chất lượng nhất** (blog kỹ thuật, repo, hoặc `https://arxiv.org/abs/<id>`) và gọi `web_extract` để đọc chi tiết và kiểm tra ngày công bố.\n4. Trả về trực tiếp Dossier kỹ thuật (~1200–2000 ký tự): phát hiện đáng chú ý, tên paper/repo/benchmark, ngày công bố thực tế và `[Tên nguồn](URL)`.\n\nQUY TẮC: Không gọi `write_file` hay `update_memory`. Không bịa URL, paper hay số liệu.",
+      "x": 570,
+      "y": 230,
+      "toolName": "",
+      "condition": "",
+      "max_iterations": 8,
+      "output_artifact": "dossier_tech.md"
+    },
+    {
+      "id": "n3c",
+      "type": "agent",
+      "label": "Vietnam News Scout",
+      "prompt": "Nghiên cứu **Nhóm C (Tin tức Việt Nam)** cho ngày `{{date}}` dựa theo kế hoạch từ `Search Strategist`.\n\nThực hiện trong tối đa 6 lượt gọi tool:\n1. Gọi `web_search` với Query C1 (chủ đề `{{topic|AI & Tech}}` bằng tiếng Việt, tối đa 3–4 từ khóa). Nếu 0 kết quả, rút gọn còn 2–3 từ khóa phổ thông và thử lại 1 lần.\n2. Gọi `web_search` với Query C2 ĐỘC LẬP về tin công nghệ / kinh tế Việt Nam mới nhất (ví dụ `tin cong nghe Viet Nam` hoặc `kinh te Viet Nam moi nhat` — tuyệt đối không nhồi `{{topic|AI & Tech}}` vào query này).\n3. Chọn **2 URL báo chí Việt Nam uy tín nhất** (VnExpress, Tuổi Trẻ, VietTimes, GenK, CafeF, Thanh Niên, VTV...) và gọi `web_extract` để đọc nội dung đầy đủ và xác minh ngày xuất bản thật.\n4. Trả về trực tiếp Dossier Việt Nam (~1200–2000 ký tự): tin Việt Nam liên quan `{{topic|AI & Tech}}` (nếu có) + 2–3 tin công nghệ/kinh tế Việt Nam nổi bật, ghi rõ **Ngày đăng thực tế** và `[Tên báo](URL)`.\n\nQUY TẮC: Không gọi `write_file` hay `update_memory`. Không bịa URL hay ngày đăng.",
+      "x": 570,
+      "y": 380,
+      "toolName": "",
+      "condition": "",
+      "max_iterations": 8,
+      "output_artifact": "dossier_vietnam.md"
+    },
+    {
+      "id": "n3d",
+      "type": "agent",
+      "label": "Tasks & Personal Context",
+      "prompt": "Thu thập ngữ cảnh công việc và ưu tiên cá nhân cho ngày {{date}}.\n\nThực hiện tối đa 3 tool calls:\n1. Gọi `read_file` với `file_path=\"temp/today-tasks.md\"` để đọc danh sách công việc hôm nay.\n   - Nếu file tồn tại: trích xuất nguyên văn danh sách công việc.\n   - Nếu file không tồn tại: ghi rõ `Chưa có danh sách công việc (chưa có file temp/today-tasks.md).`\n2. Gọi `memory(action=\"read\", target=\"user\")` và `memory(action=\"read\", target=\"memory\")` để tóm tắt ngắn gọn các dự án đang làm, công nghệ quan tâm hoặc ưu tiên cá nhân (nếu có).\n\nQUY TẮC: Không tạo file mới, không gọi `write_file` hay `update_memory`.",
+      "x": 300,
+      "y": 500,
+      "toolName": "",
+      "condition": "",
+      "max_iterations": 5
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Signal Filter & Fact-Check",
+      "prompt": "Kiểm chứng, lọc trùng và đánh giá độ mới của toàn bộ tin tức từ `Global & Spotlight Scout`, `Tech Deep-Dive & Papers`, và `Vietnam News Scout` so với ngày chạy bản tin `{{date}}`.\n(Nếu nội dung upstream bị cắt ngắn, hãy gọi `read_file` đọc `dossier_global.md`, `dossier_tech.md`, `dossier_vietnam.md` trong thư mục run.)\n\nThực hiện:\n1. **Loại bỏ trùng lặp:** gộp hoặc bỏ các tin trùng nội dung giữa các nhánh.\n2. **Kiểm tra độ mới (Freshness Check):** dựa vào ngày xuất bản thực tế trong dossier, gắn nhãn rõ cho TỪNG tin:\n   - `[Mới / Gần đây]`: đăng trong vòng ~14 ngày tính đến `{{date}}`.\n   - `[Bối cảnh / Bài cũ hơn]`: đăng cũ hơn ~14 ngày hoặc không rõ ngày — ghi rõ tháng/năm thực tế để bước viết bài không gán nhầm thành tin hôm nay.\n3. **Chắt lọc Top Signal:**\n   - 2–3 điểm nhấn đắt giá nhất cho Spotlight `{{topic|AI & Tech}}`.\n   - 3–5 tin Global Tech & Research (ưu tiên bài đã đọc qua `web_extract` có số liệu, paper arXiv hoặc công cụ cụ thể).\n   - 2–3 tin Việt Nam thực chất.\n   - Nếu nhánh nào thiếu tin thực sự mới của ngày/tuần này, ghi chú thẳng thắn.\n\nQUY TẮC: Không gọi `web_search`, `write_file` hay `update_memory`. Trả về trực tiếp bản tổng hợp đã kiểm chứng kèm đầy đủ `[Tên nguồn](URL)` và ngày đăng.",
+      "x": 840,
+      "y": 230,
+      "toolName": "",
+      "condition": "",
+      "max_iterations": 4
+    },
+    {
+      "id": "n5",
+      "type": "output",
+      "label": "Briefing Composer",
+      "prompt": "Tổng hợp bản tin buổi sáng chất lượng cao cho ngày {{date}} từ kết quả đã kiểm chứng của `Signal Filter & Fact-Check` và ngữ cảnh cá nhân từ `Tasks & Personal Context`.\n(Nếu cần đối chiếu thêm chi tiết URL/trích dẫn, có thể gọi `read_file` đọc `dossier_global.md`, `dossier_tech.md`, `dossier_vietnam.md`.)\n\nTrình bày theo đúng cấu trúc Markdown:\n\n## ☀️ Morning Briefing — {{date}}\n**Chủ đề trọng tâm:** {{topic|AI & Tech}}\n\n### 🎯 Spotlight: {{topic|AI & Tech}}\n[2–3 diễn biến/phát hiện giá trị nhất từ các bài đã đọc sâu; nêu rõ cơ chế/số liệu, ngày đăng và link `[Nguồn](URL)`]\n\n### 🌐 Global Tech & Research Signals\n[3–5 tin công nghệ, benchmark, paper arXiv hoặc công cụ nổi bật; mỗi tin ghi rõ ngày đăng hoặc nhãn `(bối cảnh tháng X/YYYY)` nếu là bài cũ hơn, kèm `[Nguồn](URL)`]\n\n### 🇻🇳 Tin Công nghệ & Kinh tế Việt Nam\n[2–3 tin nổi bật kèm ngày đăng và `[Nguồn](URL)`; nếu không có tin mới về chủ đề chính thì nêu rõ tin công nghệ/kinh tế VN nổi bật tìm được]\n\n### ✅ Công việc & Ngữ cảnh hôm nay\n[Liệt kê từ `Tasks & Personal Context` (file `temp/today-tasks.md` nếu có + ưu tiên/dự án từ memory người dùng)]\n\n### 💡 Insight & Hành động đề xuất\n[1–2 nhận định sắc bén và gợi ý hành động cụ thể gắn giữa tin tức hôm nay với chủ đề `{{topic|AI & Tech}}` và ngữ cảnh cá nhân]\n\nQUY TẮC BẮT BUỘC:\n- Viết bằng tiếng Việt, cô đọng, giàu thông tin, tuyệt đối không bịa ngày, không bịa số liệu hay URL, không gắn tin cũ thành \"hôm nay\".\n- **TUYỆT ĐỐI KHÔNG gọi `update_memory` hay `write_file`.**\n- Trả về **TOÀN BỘ nội dung bản tin Markdown** này trong câu trả lời cuối cùng (hệ thống tự động lưu `morning_briefing.md` vào thư mục run).",
+      "x": 1100,
+      "y": 310,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "morning_briefing.md"
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n1",
+      "to": "n3d"
+    },
+    {
+      "from": "n2",
+      "to": "n3a"
+    },
+    {
+      "from": "n2",
+      "to": "n3b"
+    },
+    {
+      "from": "n2",
+      "to": "n3c"
+    },
+    {
+      "from": "n3a",
+      "to": "n4"
+    },
+    {
+      "from": "n3b",
+      "to": "n4"
+    },
+    {
+      "from": "n3c",
+      "to": "n4"
+    },
+    {
+      "from": "n4",
+      "to": "n5"
+    },
+    {
+      "from": "n3d",
+      "to": "n5"
+    }
+  ]
+}

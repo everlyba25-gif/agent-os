@@ -1,0 +1,120 @@
+{
+  "crew_id": "translate-book",
+  "label": "Translate Book",
+  "description": "Dịch sách hoàn chỉnh (PDF/DOCX/EPUB/Markdown) với từ điển thuật ngữ động (Glossary v2, tự bật khi sách > 10 chunk), dịch song song theo từng batch (mặc định 8 chunk/batch) kèm cập nhật meta-merge giữa các batch, kiểm tra 1:1 & heading, và xuất Markdown/HTML/DOCX/EPUB/PDF qua Pandoc & Calibre.",
+  "tasks": [
+    {
+      "id": "prepare-request",
+      "type": "tool",
+      "label": "1. Tạo file cấu hình dịch sách",
+      "toolName": "run_skill",
+      "prompt": "translate-book workflow_helper.py write-request --input \"{{input_file*}}\" --target-lang \"{{target_lang|vi|vi,en,zh,ja,ko,fr,de,es}}\" --parser \"{{parser|auto|auto,mineru,marker,docling}}\" --cover \"{{cover_image|}}\"",
+      "x": 80,
+      "y": 240,
+      "condition": ""
+    },
+    {
+      "id": "convert-split",
+      "type": "tool",
+      "label": "2. Chuyển đổi & chia nhỏ thành chunks",
+      "toolName": "run_skill",
+      "prompt": "translate-book workflow_helper.py convert --request-file translate-book-request.json --use-glossary \"{{use_glossary|auto|auto,true,false}}\"",
+      "x": 340,
+      "y": 240,
+      "condition": ""
+    },
+    {
+      "id": "ensure-glossary",
+      "type": "tool",
+      "label": "3. Chuẩn bị từ điển thuật ngữ (Glossary v2)",
+      "toolName": "run_skill",
+      "prompt": "translate-book workflow_helper.py ensure-glossary --target-lang \"{{target_lang|vi}}\" --use-glossary \"{{use_glossary|auto|auto,true,false}}\"",
+      "x": 600,
+      "y": 240,
+      "condition": ""
+    },
+    {
+      "id": "translate-batches",
+      "type": "tool",
+      "label": "4. Dịch song song theo batch & Meta-Merge",
+      "toolName": "run_skill",
+      "max_iterations": 8,
+      "max_execution_time": 300,
+      "workflow_timeout_seconds": 14400,
+      "prompt": "translate-book workflow_helper.py translate-batches --target-lang \"{{target_lang|vi}}\" --batch-size {{batch_size|8}} --concurrency {{batch_size|8}} --max-execution-time 300 --max-attempts 2 --custom-instructions \"{{custom_instructions|}}\"",
+      "x": 880,
+      "y": 240,
+      "condition": ""
+    },
+    {
+      "id": "verify-completeness",
+      "type": "agent",
+      "label": "5. Kiểm tra 1:1 & chuẩn hóa Heading",
+      "prompt": "Kiểm tra tính toàn vẹn toàn bộ sách sau khi dịch xong tất cả các batch.\n\n1. Gọi `run_skill(skill_name='translate-book', action='workflow_helper.py', action_args='verify-outputs')`.\n2. Kiểm tra:\n   - Nếu `missing_chunks` hoặc `empty_chunks` không rỗng (`all_complete: false`), gọi ngay `run_skill(skill_name='translate-book', action='workflow_helper.py', action_args='translate-missing --target-lang \"{{target_lang|vi}}\" --batch-size {{batch_size|8}}')` rồi gọi lại `verify-outputs`. KHÔNG tự bịa lệnh CLI khác hoặc dò thư mục bằng `terminal`.\n   - Nếu `suspect_headings` không rỗng, CHỈ mở đúng các file `<temp_dir>/output_chunk<NNNN>.md` nằm trong `suspect_headings` bằng `read_file`/`write_file` để gộp hoặc chuẩn hóa cấp heading (`#` vs `##`), rồi gọi `run_skill(skill_name='translate-book', action='run_state.py', action_args='record-all \"<temp_dir>\"')`. Nếu `suspect_headings` rỗng (`[]`), KHÔNG cần `read_file` thêm.\n3. Trả về `temp_dir` và bản tóm tắt ngắn gọn (`valid_translated_chunks`, `all_complete`, `heading_count`, `failed_chunks`).",
+      "x": 1160,
+      "y": 240,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "translate-title",
+      "type": "agent",
+      "label": "6. Dịch tiêu đề sách & cấu hình xuất",
+      "prompt": "Chuẩn bị metadata tiêu đề sách để xuất bản (định dạng `{{output_format|all}}`).\n\n1. Đọc file `.translate_book_temp_dir.txt` (hoặc lấy `<temp_dir>` từ bước trước).\n2. Dùng `read_file` đọc `<temp_dir>/config.txt` để lấy `original_title` (nếu thiếu hoặc chỉ là tên file, đọc đầu `<temp_dir>/chunk0001.md` để xác định tiêu đề gốc).\n3. Dịch tiêu đề sang `{{target_lang|vi}}` (không bọc dấu ngoặc kép hay `《》`).\n4. Dùng `write_file` ghi tiêu đề đã dịch vào `<temp_dir>/title.txt`.\n5. Dùng `write_file` ghi tên file xuất (lấy `{{export_name|}}` nếu có, hoặc tiêu đề đã dịch bỏ ký tự đặc biệt không hợp lệ cho tên file) vào `<temp_dir>/export_name.txt`.\n6. Trả về `temp_dir`, tiêu đề đã dịch và tên file xuất (`export_name`).",
+      "x": 1440,
+      "y": 240,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "merge-and-build",
+      "type": "tool",
+      "label": "7. Ghép Markdown & xuất theo định dạng đã chọn",
+      "toolName": "run_skill",
+      "prompt": "translate-book workflow_helper.py build --formats \"{{output_format|all|all,pdf,epub,docx,html,markdown}}\"",
+      "x": 1720,
+      "y": 240,
+      "condition": ""
+    },
+    {
+      "id": "summary",
+      "type": "output",
+      "label": "8. Tổng hợp kết quả",
+      "prompt": "Tổng hợp kết quả dịch sách cho người dùng:\n- Đường dẫn thư mục đầu ra và các file đã tạo tương ứng với `output_format` (`{{output_format|all}}`) và `export_name`.\n- Tiêu đề gốc và tiêu đề đã dịch.\n- Tổng số chunk đã dịch, trạng thái glossary/meta-merge và các chunk lỗi (nếu có).\n- Trạng thái từng định dạng xuất (`OK` / `SKIPPED` / `FAILED`) và cảnh báo công thức TeX (nếu có).",
+      "x": 2000,
+      "y": 240,
+      "toolName": "",
+      "condition": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "prepare-request",
+      "to": "convert-split"
+    },
+    {
+      "from": "convert-split",
+      "to": "ensure-glossary"
+    },
+    {
+      "from": "ensure-glossary",
+      "to": "translate-batches"
+    },
+    {
+      "from": "translate-batches",
+      "to": "verify-completeness"
+    },
+    {
+      "from": "verify-completeness",
+      "to": "translate-title"
+    },
+    {
+      "from": "translate-title",
+      "to": "merge-and-build"
+    },
+    {
+      "from": "merge-and-build",
+      "to": "summary"
+    }
+  ]
+}

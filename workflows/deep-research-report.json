@@ -1,0 +1,149 @@
+{
+  "crew_id": "deep-research-report",
+  "label": "Deep Research Report",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Research Brief",
+      "prompt": "Chủ đề nghiên cứu: {{topic*}}\nTrọng tâm / Góc nhìn: {{focus|Tổng quan toàn diện}}\nNgày thực hiện: {{date}}",
+      "x": 70,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n2",
+      "type": "agent",
+      "label": "Research Planner",
+      "prompt": "Phân tích chủ đề `{{topic*}}` với trọng tâm `{{focus|Tổng quan toàn diện}}` (ngày hiện tại: {{date}}).\nLập kế hoạch nghiên cứu ngắn gọn gồm:\n1. **Phạm vi & Định nghĩa**: làm rõ bài toán và mốc thời gian.\n2. **4–5 Câu hỏi nghiên cứu cốt lõi (RQ1–RQ5)**.\n3. **Từ khóa tìm kiếm chia theo 3 nhóm**:\n   - Nhóm A (Core & Benchmarks): cơ chế, kiến trúc, số liệu định lượng.\n   - Nhóm B (Real-world & Market): ứng dụng thực tế, case study, so sánh giải pháp.\n   - Nhóm C (Academic, Risks & Trends): paper mới, rủi ro/phản biện, xu hướng.\n\nQUY TẮC: Không gọi `write_file`. Trả về trực tiếp nội dung kế hoạch.",
+      "x": 300,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n3a",
+      "type": "agent",
+      "label": "Researcher: Core & Benchmarks",
+      "prompt": "Nghiên cứu Nhóm A (Core, Cơ chế & Số liệu định lượng/Benchmarks) cho chủ đề `{{topic*}}` dựa trên kế hoạch từ `Research Planner`.\nThực hiện NGHIÊM NGẶT trong tối đa 4–5 lượt gọi tool:\n1. Gọi `web_search` tối đa 2 truy vấn trọng tâm nhất cho Nhóm A.\n2. Chọn 2 URL uy tín nhất từ kết quả tìm kiếm và gọi `web_extract` để đọc toàn văn.\n3. Trả về trực tiếp Dossier ngắn gọn (~1500–2500 ký tự) gồm: các số liệu định lượng, kiến trúc/cơ chế chính kèm `[Tiêu đề](URL)`.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL hoặc số liệu. Không để vượt quá 6 tool calls.",
+      "x": 560,
+      "y": 120,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "dossier_core.md"
+    },
+    {
+      "id": "n3b",
+      "type": "agent",
+      "label": "Researcher: Real-world & Market",
+      "prompt": "Nghiên cứu Nhóm B (Ứng dụng thực tế, Case Study, Thị trường & So sánh giải pháp) cho chủ đề `{{topic*}}` dựa trên kế hoạch từ `Research Planner`.\nThực hiện NGHIÊM NGẶT trong tối đa 4–5 lượt gọi tool:\n1. Gọi `web_search` tối đa 2 truy vấn trọng tâm nhất cho Nhóm B.\n2. Chọn 2 URL uy tín nhất từ kết quả tìm kiếm và gọi `web_extract` để đọc toàn văn.\n3. Trả về trực tiếp Dossier ngắn gọn (~1500–2500 ký tự) gồm: case study thực tế, adoption, so sánh ưu/nhược điểm kèm `[Tiêu đề](URL)`.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL hoặc số liệu. Không để vượt quá 6 tool calls.",
+      "x": 560,
+      "y": 320,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "dossier_market.md"
+    },
+    {
+      "id": "n3c",
+      "type": "agent",
+      "label": "Researcher: Risks & Trends",
+      "prompt": "Nghiên cứu Nhóm C (Paper học thuật, Rủi ro/Phản biện & Xu hướng tương lai) cho chủ đề `{{topic*}}` dựa trên kế hoạch từ `Research Planner`.\nThực hiện NGHIÊM NGẶT trong tối đa 4–5 lượt gọi tool:\n1. Gọi `web_search` tối đa 2 truy vấn (hoặc 1 `web_search` + 1 `run_skill` với `arxiv` nếu chủ đề thuộc khoa học/AI).\n2. Chọn 2 URL uy tín nhất và gọi `web_extract` để đọc toàn văn.\n3. Trả về trực tiếp Dossier ngắn gọn (~1500–2500 ký tự) gồm: phát hiện học thuật, rủi ro, góc nhìn phản biện, xu hướng kèm `[Tiêu đề](URL)`.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL hoặc số liệu. Không để vượt quá 6 tool calls.",
+      "x": 560,
+      "y": 520,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "dossier_risks.md"
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Gap & Evidence Analyzer",
+      "prompt": "Đọc dữ liệu thực tế từ 3 nhánh Researcher (`Core & Benchmarks`, `Real-world & Market`, `Risks & Trends`) và đối chiếu với các Research Questions:\n1. **Bảng đánh giá bằng chứng**: với mỗi RQ, ghi rõ đã có nguồn & số liệu nào chưa.\n2. **Lỗ hổng thông tin (Information Gaps)**: nếu nhánh nào bị thiếu dữ liệu hoặc chưa có số liệu định lượng/case study/phản biện, liệt kê cụ thể 2 truy vấn cần tìm thêm.\n3. **Kết luận cuối cùng (BẮT BUỘC ghi rõ một trong hai từ khóa sau ở dòng cuối)**:\n   - `SUFFICIENT`: nếu đã có đủ bằng chứng thực tế và URL từ ít nhất 2/3 nhánh trở lên.\n   - `NEEDS_MORE_RESEARCH`: nếu thiếu dữ liệu nghiêm trọng hoặc có nhánh bị lỗi.\n\nQUY TẮC BẮT BUỘC: KHÔNG gọi `write_file`. Trả về trực tiếp toàn bộ nội dung phân tích trên để bước tiếp theo đọc được.",
+      "x": 840,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n5",
+      "type": "router",
+      "label": "Sufficiency Gate",
+      "condition": "Đọc kết luận của Gap & Evidence Analyzer: nếu kết quả chứa SUFFICIENT thì trả lời YES. Nếu kết quả chứa NEEDS_MORE_RESEARCH hoặc ghi nhận thiếu dữ liệu nghiêm trọng thì trả lời NO.",
+      "x": 1080,
+      "y": 320,
+      "toolName": "",
+      "condition_field": "Đọc kết luận của Gap & Evidence Analyzer: nếu kết quả chứa SUFFICIENT thì trả lời YES. Nếu kết quả chứa NEEDS_MORE_RESEARCH hoặc ghi nhận thiếu dữ liệu nghiêm trọng thì trả lời NO."
+    },
+    {
+      "id": "n6",
+      "type": "agent",
+      "label": "Follow-up Deep Search",
+      "prompt": "Dựa trên các Information Gaps mà `Gap & Evidence Analyzer` đã chỉ ra cho chủ đề `{{topic*}}`:\n1. Gọi `web_search` tối đa 2 truy vấn để lấp đầy lỗ hổng.\n2. Gọi `web_extract` đọc toàn văn tối đa 2 URL uy tín nhất.\n3. Trả về trực tiếp phần dữ liệu bổ sung kèm `[Tiêu đề](URL)`.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL hoặc số liệu.",
+      "x": 1330,
+      "y": 170,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "followup_dossier.md"
+    },
+    {
+      "id": "n7",
+      "type": "output",
+      "label": "Final Deep Research Report",
+      "prompt": "Tổng hợp toàn bộ dữ liệu thực tế từ `Research Planner`, 3 nhánh Researcher (`Core & Benchmarks`, `Real-world & Market`, `Risks & Trends`), `Gap & Evidence Analyzer` và `Follow-up Deep Search` (nếu có) thành một **Báo cáo Nghiên cứu Chuyên sâu** bằng tiếng Việt cho ngày `{{date}}`.\n(Nếu dữ liệu upstream bị cắt ngắn, hãy dùng `read_file` đọc `dossier_core.md`, `dossier_market.md`, `dossier_risks.md`, `followup_dossier.md` trong thư mục run để lấy đầy đủ chi tiết.)\n\nCấu trúc báo cáo:\n# 🔬 Deep Research Report: {{topic*}}\n**Trọng tâm:** {{focus|Tổng quan toàn diện}} · **Ngày:** {{date}}\n\n## 1. Executive Summary\n## 2. Phạm vi & Phương pháp Nghiên cứu\n## 3. Phân tích Chi tiết theo từng Câu hỏi Nghiên cứu\n(Trình bày sâu, kèm bảng so sánh, số liệu định lượng và trích dẫn inline `[Tên nguồn](URL)`)\n## 4. Góc nhìn Phản biện, Rủi ro & Hạn chế Dữ liệu\n## 5. Kết luận & Khuyến nghị Hành động\n## 6. Tài liệu Tham khảo\n(Danh sách các URL thực tế đã sử dụng)\n\nQUY TẮC BẮT BUỘC:\n- Mọi số liệu và URL phải có thật từ các bước nghiên cứu; tuyệt đối không bịa đặt.\n- **KHÔNG gọi `write_file`** và **KHÔNG hỏi 'Bạn có muốn tiếp tục bước tiếp theo không'**.\n- Trả về **TOÀN BỘ nội dung báo cáo Markdown** này trong câu trả lời cuối cùng (hệ thống sẽ tự động lưu `deep_research_report.md` vào thư mục run).",
+      "x": 1580,
+      "y": 320,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "deep_research_report.md"
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3a"
+    },
+    {
+      "from": "n2",
+      "to": "n3b"
+    },
+    {
+      "from": "n2",
+      "to": "n3c"
+    },
+    {
+      "from": "n3a",
+      "to": "n4"
+    },
+    {
+      "from": "n3b",
+      "to": "n4"
+    },
+    {
+      "from": "n3c",
+      "to": "n4"
+    },
+    {
+      "from": "n4",
+      "to": "n5"
+    },
+    {
+      "from": "n5",
+      "to": "n6",
+      "label": "NO"
+    },
+    {
+      "from": "n5",
+      "to": "n7",
+      "label": "YES"
+    },
+    {
+      "from": "n6",
+      "to": "n7"
+    }
+  ]
+}

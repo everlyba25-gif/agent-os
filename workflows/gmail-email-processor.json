@@ -1,0 +1,86 @@
+{
+  "crew_id": "gmail-email-processor",
+  "label": "Gmail Unread Email Processor",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Input Parameters",
+      "prompt": "Nhận các tham số đầu vào: ngày nhận email ({{day*|YYYY-MM-DD}}), số lượng email tối đa ({{max_emails|20}}).",
+      "toolName": "",
+      "condition": "",
+      "x": 100,
+      "y": 200
+    },
+    {
+      "id": "n2",
+      "type": "agent",
+      "label": "Fetch Unread Emails",
+      "prompt": "Sử dụng tool `run_skill` với `skill_name=\"imap-smtp-email\"` để lấy các email chưa đọc (unread) nhận vào ngày {{day}}, tối đa {{max_emails}} email.\nHướng dẫn thực thi:\n1. Gọi `run_skill(skill_name=\"imap-smtp-email\", action=\"search\", action_args=\"--unseen --since {{day}} --limit {{max_emails}}\")`.\n2. Lọc lại chỉ giữ những email có ngày nhận thuộc đúng ngày {{day}} (nếu `search` trả về cả các ngày sau {{day}}, loại bỏ các ngày khác).\n3. Nếu cần xem đầy đủ nội dung email, gọi `run_skill(skill_name=\"imap-smtp-email\", action=\"fetch\", action_args=\"<uid>\")`.\n4. Trả về JSON array sạch gồm các object có trường: `message_id`, `sender`, `subject`, `date`, `body` (rút gọn nội dung chính của `body` tối đa ~400 ký tự để tránh tràn ngữ cảnh).\n\nQUY TẮC BẮT BUỘC:\n- TUYỆT ĐỐI KHÔNG tạo file code, không sửa hoặc tạo mới bất kỳ skill nào.\n- TUYỆT ĐỐI KHÔNG tự bịa email mẫu. Nếu không tìm thấy email chưa đọc nào trong ngày {{day}}, trả về đúng `[]` và ghi chú ngắn gọn không có email.",
+      "toolName": "run_skill",
+      "condition": "",
+      "x": 350,
+      "y": 200
+    },
+    {
+      "id": "n3",
+      "type": "agent",
+      "label": "Categorize Emails",
+      "prompt": "Dựa trên danh sách email thực tế từ bước trước, phân loại từng email vào đúng 4 nhóm:\n1) `urgent`: khẩn cấp, cần hành động ngay (cảnh báo bảo mật, deadline gấp, sự cố).\n2) `needs_response`: cần trả lời.\n3) `fyi`: chỉ để tham khảo (bản tin, thông báo tự động).\n4) `can_delete`: quảng cáo, spam hoặc có thể xóa.\n\nTrả về DUY NHẤT một JSON object hợp lệ theo cấu trúc:\n{\"urgent\": [], \"needs_response\": [], \"fyi\": [], \"can_delete\": []}\nMỗi phần tử giữ các trường: `message_id`, `sender`, `subject`, `date`, `summary` (tóm tắt ngắn 1-2 câu nội dung email).\n\nQUY TẮC BẮT BUỘC: Nếu bước trước trả về danh sách rỗng `[]` hoặc thông báo không có email, trả về đúng `{\"urgent\": [], \"needs_response\": [], \"fyi\": [], \"can_delete\": []}`, TUYỆT ĐỐI KHÔNG tự bịa dữ liệu mẫu.",
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "categorized_emails.json",
+      "x": 600,
+      "y": 45
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Draft Responses",
+      "prompt": "Dựa trên kết quả phân loại email từ bước trước:\n- Với mỗi email trong nhóm `urgent`, soạn bản nháp phản hồi ưu tiên cao, ngắn gọn, chuyên nghiệp.\n- Với mỗi email trong nhóm `needs_response`, soạn bản nháp phản hồi lịch sự, rõ ràng.\n- Bỏ qua `fyi` và `can_delete`.\n\nTrả về DUY NHẤT một JSON object hợp lệ:\n{\"urgent_drafts\": [{\"message_id\": \"...\", \"subject\": \"...\", \"draft_response\": \"...\"}], \"drafts\": [{\"message_id\": \"...\", \"subject\": \"...\", \"draft_response\": \"...\"}]}\n\nQUY TẮC BẮT BUỘC: Nếu cả `urgent` và `needs_response` đều rỗng, trả về `{\"urgent_drafts\": [], \"drafts\": []}`. Tuyệt đối không tự bịa email hay bản nháp cho email không tồn tại.",
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "draft_responses.json",
+      "x": 555,
+      "y": 360
+    },
+    {
+      "id": "n5",
+      "type": "output",
+      "label": "Summary Report",
+      "prompt": "Tổng hợp kết quả thực tế từ bước phân loại (`Categorize Emails`) và bước soạn nháp (`Draft Responses`) thành một báo cáo Markdown hoàn chỉnh cho ngày {{day}}.\n\nCấu trúc báo cáo:\n1. **Thống kê tổng quan**: bảng số lượng email theo 4 nhóm (`URGENT`, `NEEDS_RESPONSE`, `FYI`, `CAN_DELETE`) và tổng số email.\n2. **Chi tiết các email**: liệt kê từng nhóm (chỉ liệt kê các email có thật từ dữ liệu đầu vào; nếu nhóm nào trống thì ghi `Không có`). Mỗi email gồm: `message_id`, `sender`, `subject`, `date`, và tóm tắt nội dung.\n3. **Các bản nháp phản hồi đề xuất**: ghép đúng từng bản nháp từ `Draft Responses` với email tương ứng (nếu không có bản nháp nào thì ghi `Không có email cần phản hồi`).\n\nQUY TẮC BẮT BUỘC:\n- Trả về TOÀN BỘ nội dung báo cáo Markdown này trong câu trả lời cuối cùng (không chỉ trả lời 'Đã lưu file', hệ thống sẽ tự động lưu artifact `email_summary.md` vào thư mục run).\n- Không dùng dữ liệu giả/placeholder mẫu.",
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "email_summary.md",
+      "x": 850,
+      "y": 200
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2",
+      "label": ""
+    },
+    {
+      "from": "n2",
+      "to": "n3",
+      "label": ""
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "label": ""
+    },
+    {
+      "from": "n3",
+      "to": "n5",
+      "label": ""
+    },
+    {
+      "from": "n4",
+      "to": "n5",
+      "label": ""
+    }
+  ]
+}

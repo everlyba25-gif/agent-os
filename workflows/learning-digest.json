@@ -1,0 +1,83 @@
+{
+  "crew_id": "learning-digest",
+  "label": "Learning Digest",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Topic to Learn",
+      "prompt": "Chủ đề học: {{topic*}}\nTrình độ người học: {{level|intermediate|beginner,intermediate,advanced}}\nNgày tạo: {{date}}",
+      "x": 80,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n2",
+      "type": "agent",
+      "label": "Mental Model & Core Concepts",
+      "prompt": "Tìm hiểu bản chất và nền tảng khái niệm của chủ đề `{{topic*}}` cho người học ở trình độ `{{level|intermediate}}`.\nThực hiện NGHIÊM NGẶT trong tối đa 4 lượt gọi tool:\n1. Gọi `web_search` (1–2 truy vấn) để tìm bài viết giải thích tổng quan, bản chất, kiến trúc cốt lõi của `{{topic*}}` (tránh sa đà vào API docs của riêng một thư viện nhỏ lẻ).\n2. Chọn 1–2 bài viết chất lượng, dễ hiểu nhất và gọi `web_extract` đọc toàn văn.\n3. Trả về trực tiếp bản ghi chú (~2000–2800 ký tự) gồm:\n   - Vấn đề gốc trước đây là gì và `{{topic*}}` giải quyết nó như thế nào.\n   - 5–7 khái niệm nền tảng kèm giải thích dễ hiểu và phép ẩn dụ/ví dụ minh họa.\n   - Danh sách `[Tiêu đề](URL)` đã đọc.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL.",
+      "x": 340,
+      "y": 120,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n3",
+      "type": "agent",
+      "label": "Step-by-Step Walkthrough & Examples",
+      "prompt": "Tìm kiếm ví dụ thực tế và luồng chạy từng bước (step-by-step walkthrough) cho `{{topic*}}` ở trình độ `{{level|intermediate}}`.\nThực hiện NGHIÊM NGẶT trong tối đa 4 lượt gọi tool:\n1. Gọi `web_search` (1–2 truy vấn) về real-world example, step-by-step walkthrough, production architecture.\n2. Chọn 1–2 bài có ví dụ cụ thể nhất và gọi `web_extract` để đọc chi tiết.\n3. Trả về trực tiếp bản ghi chú (~2000–2800 ký tự) gồm:\n   - Một tình huống thực tế hoàn chỉnh đi từ Input -> Xử lý từng bước -> Output.\n   - Ví dụ code/minh họa chuẩn kèm giải thích ý nghĩa từng phần.\n   - Danh sách `[Tiêu đề](URL)` đã đọc.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL.",
+      "x": 340,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Comparisons & Common Traps",
+      "prompt": "Tìm kiếm so sánh `{{topic*}}` với các phương pháp thay thế và những hiểu lầm/sai lầm phổ biến của người mới áp dụng.\nThực hiện NGHIÊM NGẶT trong tối đa 4 lượt gọi tool:\n1. Gọi `web_search` (1–2 truy vấn) về comparison, alternatives, common mistakes, when NOT to use.\n2. Chọn 1–2 nguồn uy tín nhất và gọi `web_extract` để đọc chi tiết.\n3. Trả về trực tiếp bản ghi chú (~2000–2800 ký tự) gồm:\n   - Khi nào NÊN dùng và khi nào KHÔNG NÊN dùng `{{topic*}}`.\n   - So sánh thực chất với 2–3 lựa chọn thay thế.\n   - 4–5 sai lầm thường gặp & cách khắc phục.\n   - Danh sách `[Tiêu đề](URL)` đã đọc.\n\nQUY TẮC: Không gọi `write_file`. Không bịa URL.",
+      "x": 340,
+      "y": 520,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n5",
+      "type": "output",
+      "label": "Knowledge Synthesizer",
+      "prompt": "Bạn là một giảng viên xuất sắc. Hãy tổng hợp dữ liệu thực tế từ 3 nhánh (`Mental Model & Core Concepts`, `Step-by-Step Walkthrough & Examples`, `Comparisons & Common Traps`) thành một **Tài liệu Tự học Chuyên sâu & Dễ hiểu (Learning Digest)** bằng tiếng Việt cho ngày `{{date}}`.\n\nNGUYÊN TẮC SƯ PHẠM BẮT BUỘC:\n- **Không liệt kê thuật ngữ khô khan hoặc nhồi nhét bảng rút gọn khó hiểu.** Mục tiêu là người đọc xong hiểu ngay bản chất và áp dụng được.\n- Điều chỉnh giọng văn và độ sâu theo trình độ `{{level|intermediate}}`:\n  - `beginner`: dùng ngôn ngữ bình dân, phép ẩn dụ đời thường, tránh biệt ngữ chưa giải thích.\n  - `intermediate`: cân bằng giữa trực quan và kiến trúc thực chiến, giải thích rõ *tại sao* lại thiết kế như vậy.\n  - `advanced`: đi sâu internals, trade-offs, edge cases và tối ưu production.\n- Không biến chủ đề tổng quát thành tài liệu API của riêng 1 thư viện duy nhất; nếu có dùng thư viện để minh họa thì phải nói rõ đó chỉ là 1 công cụ ví dụ.\n\nCấu trúc bắt buộc (độ dài đầy đặn ~1.800–2.500 từ, diễn giải mạch lạc):\n# 📚 Learning Digest: {{topic*}}\n**Trình độ:** {{level|intermediate}} · **Ngày tạo:** {{date}} · **Thời gian đọc:** ~15–20 phút\n\n---\n\n## 1. Bức tranh lớn & Bài toán gốc (Tại sao cần học điều này?)\nGiải thích rõ: trước khi có `{{topic*}}`, người ta gặp khó khăn gì? `{{topic*}}` thay đổi cuộc chơi ra sao? Dùng 1 **phép ẩn dụ đời thường (analogy)** dễ hình dung.\n\n## 2. Giải phẫu từng Khái niệm Cốt lõi\nTrình bày 5–6 khái niệm quan trọng nhất thành từng tiểu mục rõ ràng (KHÔNG nén vào 1 bảng 1 dòng). Mỗi khái niệm gồm:\n- **Nó là gì?** (1–2 câu dễ hiểu)\n- **Ví dụ thực tế:** (tình huống cụ thể)\n- **Tại sao quan trọng / Khi nào cần?**\n\n## 3. Minh họa Luồng chạy Từng Bước (Step-by-Step Walkthrough)\nChọn **1 ví dụ thực tế cụ thể** và mô tả chi tiết từng bước từ lúc nhận Input → suy nghĩ/xử lý ở từng chặng → đến lúc ra Output, kèm sơ đồ luồng trực quan.\n\n## 4. Thực hành Nhanh (Annotated Quick Start)\nCung cấp ví dụ code chạy được (hoặc quy trình từng bước nếu là chủ đề phi kỹ thuật) kèm **giải thích chi tiết từng khối/dòng quan trọng** để người đọc hiểu *tại sao viết như vậy*.\n\n## 5. So sánh & Khi nào KHÔNG nên dùng\nBảng so sánh với 2–3 lựa chọn thay thế kèm hướng dẫn ra quyết định thực tế (nên chọn gì cho bài toán nào).\n\n## 6. Những Cạm bẫy Phổ biến & Cách Tránh\n4–5 sai lầm mà người học ở mức `{{level|intermediate}}` hay mắc phải, giải thích rõ nguyên nhân và cách sửa.\n\n## 7. Tự Kiểm Tra & Thực Hành\n- **Bài tập nhỏ (15–30 phút):** đề bài thực hành cụ thể + gợi ý hướng làm.\n- **5 Flash Cards Tư duy:** câu hỏi dạng tình huống / \"Tại sao\" kèm đáp án súc tích.\n\n## 8. Tài nguyên Học tiếp\nDanh sách các `[Tiêu đề](URL)` thực tế từ các bước trước.\n\nQUY TẮC BẮT BUỘC:\n- Chỉ dùng URL có thật từ các bước trước; không bịa link.\n- Trả về **TOÀN BỘ nội dung Learning Digest Markdown** này ở câu trả lời cuối cùng (hệ thống sẽ tự động lưu `learning_digest.md` vào thư mục run).",
+      "x": 640,
+      "y": 320,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "learning_digest.md"
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n1",
+      "to": "n3"
+    },
+    {
+      "from": "n1",
+      "to": "n4"
+    },
+    {
+      "from": "n2",
+      "to": "n5"
+    },
+    {
+      "from": "n3",
+      "to": "n5"
+    },
+    {
+      "from": "n4",
+      "to": "n5"
+    }
+  ]
+}

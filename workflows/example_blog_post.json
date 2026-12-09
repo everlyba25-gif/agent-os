@@ -1,0 +1,119 @@
+{
+  "crew_id": "example_blog_post",
+  "label": "Blog Post Generator",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Topic Input",
+      "prompt": "Topic: \"AI Agents trong năm 2026\" — Viết blog post kỹ thuật cho developer.",
+      "x": 80,
+      "y": 330,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n2",
+      "type": "agent",
+      "label": "Research Agent",
+      "prompt": "Tìm kiếm và tổng hợp 5 điểm chính về chủ đề được cung cấp. Bao gồm xu hướng, công nghệ nổi bật, và ví dụ thực tế.",
+      "x": 329.8471151286413,
+      "y": 200,
+      "toolName": "",
+      "agentId": "emp_researcher",
+      "condition": "",
+      "branchPorts": [
+        "YES",
+        "NO"
+      ],
+      "batchConcurrency": 3,
+      "timeoutSeconds": 180,
+      "maxRetries": 0,
+      "backoffFactor": 1.5,
+      "onErrorAction": "fail_workflow",
+      "assignee_id": "emp_researcher",
+      "tool_name": "",
+      "retryPolicy": {
+        "maxRetries": 0,
+        "backoffFactor": 1.5
+      }
+    },
+    {
+      "id": "n3",
+      "type": "tool",
+      "label": "Web Search",
+      "prompt": "AI Agents 2025 trends frameworks",
+      "toolName": "search_web",
+      "x": 330,
+      "y": 460
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Writer Agent",
+      "prompt": "Dựa trên research và kết quả tìm kiếm, viết một bài blog hoàn chỉnh gồm: intro, 3 phần chính, và kết luận. Giọng văn kỹ thuật nhưng dễ đọc.",
+      "x": 580,
+      "y": 330
+    },
+    {
+      "id": "n5",
+      "type": "router",
+      "label": "Quality Check",
+      "condition": "Đọc bài blog vừa viết. Nếu bài có đủ 3 phần chính, ví dụ code và trên 500 từ thì trả lời YES. Nếu thiếu bất kỳ điều kiện nào thì trả lời NO.",
+      "x": 830,
+      "y": 330
+    },
+    {
+      "id": "n6",
+      "type": "agent",
+      "label": "Revise Agent",
+      "prompt": "Bài viết chưa đạt chất lượng. Hãy bổ sung các phần còn thiếu: thêm ví dụ code, mở rộng nội dung để đủ 500 từ, đảm bảo có đủ 3 phần chính.",
+      "x": 1050,
+      "y": 200
+    },
+    {
+      "id": "n7",
+      "type": "output",
+      "label": "Publish Output",
+      "prompt": "Tổng hợp bài blog hoàn chỉnh và xuất ra markdown format sẵn sàng đăng.",
+      "x": 1019.6942302572826,
+      "y": 492.70323803024695
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n1",
+      "to": "n3"
+    },
+    {
+      "from": "n2",
+      "to": "n4"
+    },
+    {
+      "from": "n3",
+      "to": "n4"
+    },
+    {
+      "from": "n4",
+      "to": "n5"
+    },
+    {
+      "from": "n5",
+      "to": "n6",
+      "label": "NO"
+    },
+    {
+      "from": "n5",
+      "to": "n7",
+      "label": "YES"
+    },
+    {
+      "from": "n6",
+      "to": "n7"
+    }
+  ]
+}

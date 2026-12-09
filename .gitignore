@@ -1,0 +1,47 @@
+# Dependencies & Environments
+node_modules/
+web/node_modules/
+venv/
+.env
+.env.*
+!.env.example
+.encryption_key
+*.key
+
+# Runtime & Ephemeral Directories
+temp/
+uploads/
+var/
+scratch/
+workspaces/
+.superpowers/
+data/openkb_workspaces/
+wiki/
+
+# Databases & SQLite Journal Files
+*.db
+*.db-shm
+*.db-wal
+*.backup*
+
+# Logging
+*.log
+agent-os.log
+
+# Python Cache & Testing
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.pytest-cache/
+.coverage
+htmlcov/
+.benchmarks/
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Piper TTS Models
+*.onnx
+skills/tts/models/

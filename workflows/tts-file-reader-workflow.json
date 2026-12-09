@@ -1,0 +1,196 @@
+{
+  "crew_id": "tts-file-reader-workflow",
+  "label": "📖 Đọc file văn bản thành giọng nói hoặc video",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Nhập thông tin",
+      "prompt": "Chọn file văn bản (txt/md/pdf/docx) và cấu hình chuyển đổi:\n- {{file_path*}}: Đường dẫn file văn bản (ví dụ: temp/document.txt)\n- {{language|vi}}: Ngôn ngữ đọc (vi cho tiếng Việt, en cho tiếng Anh, ja cho tiếng Nhật...)\n- {{output_format|audio}}: Định dạng đầu ra mong muốn (`audio` để chỉ xuất file âm thanh MP3, hoặc `video` để tạo video MP4 kèm hình ảnh minh họa)\n- {{output_file|output.mp3}}: Tên file âm thanh đầu ra (lưu tại thư mục workflow: temp/workflows/workflow_tts-file-reader-workflow/)\n- {{video_output|output_video.mp4}}: Tên file video đầu ra nếu chọn định dạng video\n- {{image_source|temp/images}}: Nguồn ảnh minh họa nếu chọn video (`ai` để AI tự vẽ, hoặc nhập đường dẫn thư mục chứa ảnh có sẵn để chọn ngẫu nhiên)\n- {{num_images|5}}: Số lượng ảnh minh họa (AI sinh hoặc lấy ngẫu nhiên từ thư mục, ví dụ: 3, 5)\n- {{image_style|cinematic}}: Phong cách hình ảnh nếu chọn AI vẽ (cinematic, anime, watercolor, realistic, digital art...)",
+      "toolName": "",
+      "condition": "",
+      "x": 100,
+      "y": 300,
+      "agentId": "",
+      "branchPorts": [
+        "YES",
+        "NO"
+      ],
+      "batchConcurrency": 3,
+      "timeoutSeconds": 180,
+      "maxRetries": 0,
+      "backoffFactor": 1.5,
+      "onErrorAction": "fail_workflow",
+      "assignee_id": "",
+      "tool_name": "",
+      "retryPolicy": {
+        "maxRetries": 0,
+        "backoffFactor": 1.5
+      }
+    },
+    {
+      "id": "n2",
+      "type": "tool",
+      "label": "Chia nhỏ văn bản",
+      "prompt": "tts split_text --input {{file_path}} --output-dir chunks --max-chars 3000 --mode tts_commands --language {{language|vi}} --skip-existing",
+      "toolName": "run_skill",
+      "condition": "",
+      "x": 350,
+      "y": 300
+    },
+    {
+      "id": "n3",
+      "type": "agent",
+      "label": "Phân tích nội dung",
+      "prompt": "Đọc file `chunks/manifest.json` (bằng tool `read_file`) để xem số lượng phân đoạn đã chia, sau đó đọc tóm tắt từ chunk đầu tiên (và cuối cùng nếu có nhiều chunk). Xác định ngôn ngữ '{{language|vi}}', ước tính thời lượng đọc và tóm tắt ngắn gọn các mốc nội dung chính. Nếu người dùng chọn định dạng '{{output_format|audio}}' là 'video' và nguồn ảnh '{{image_source|ai}}' là 'ai', hãy chuẩn bị sẵn {{num_images|3}} mô tả cảnh ngắn gọn để bước sau sinh ảnh minh họa.",
+      "toolName": "",
+      "condition": "",
+      "x": 600,
+      "y": 150
+    },
+    {
+      "id": "n4",
+      "type": "for_each",
+      "label": "Chuyển đổi TTS song song",
+      "prompt": "{{item}}",
+      "toolName": "run_skill",
+      "items_source": "nodes.n2",
+      "concurrency_limit": 3,
+      "condition": "",
+      "x": 600,
+      "y": 360
+    },
+    {
+      "id": "n4_concat",
+      "type": "tool",
+      "label": "Ghép nối Audio",
+      "prompt": "tts concat --input-dir chunks --output {{output_file|output.mp3}}",
+      "toolName": "run_skill",
+      "condition": "",
+      "x": 850,
+      "y": 300
+    },
+    {
+      "id": "n_router",
+      "type": "router",
+      "label": "Kiểm tra định dạng (Audio / Video)",
+      "prompt": "Kiểm tra xem người dùng chọn định dạng đầu ra output_format là 'video' hay 'audio': '{{output_format|audio}}'. Nếu là 'video' thì chọn nhánh YES để chuyển sang bước tạo video. Nếu là 'audio' hoặc giá trị khác thì chọn nhánh NO để hoàn thành chỉ xuất file âm thanh.",
+      "toolName": "",
+      "condition": "User selected output_format = '{{output_format|audio}}'. Output YES if output_format is 'video', or NO if output_format is 'audio'.",
+      "x": 1100,
+      "y": 300
+    },
+    {
+      "id": "n5_audio",
+      "type": "output",
+      "label": "Hoàn thành Audio",
+      "prompt": "Tổng hợp kết quả chuyển đổi file văn bản '{{file_path}}' thành giọng nói (Định dạng Audio):\n- Trạng thái tạo file âm thanh: kiểm tra kết quả từ node Ghép nối Audio\n- File âm thanh: {{output_file|output.mp3}}\n- Ngôn ngữ: {{language|vi}}\n- Báo cáo chi tiết: số đoạn đã xử lý song song, thời lượng, dung lượng file, và tóm tắt nội dung chính đã được đọc\n- Hướng dẫn người dùng đường dẫn nghe file âm thanh được lưu theo đúng quy định tại thư mục workflow: temp/workflows/workflow_tts-file-reader-workflow/{{output_file|output.mp3}} (hoặc thư mục run tương ứng).",
+      "toolName": "",
+      "condition": "",
+      "x": 1125,
+      "y": 510
+    },
+    {
+      "id": "n_img_router",
+      "type": "router",
+      "label": "Chọn nguồn ảnh (AI / Thư mục)",
+      "prompt": "Kiểm tra nguồn ảnh minh họa image_source = '{{image_source|ai}}'. Nếu là 'ai' (hoặc để trống) thì trả lời YES để AI sinh ảnh minh họa. Nếu là đường dẫn thư mục chứa ảnh thì trả lời NO để lấy ngẫu nhiên ảnh từ thư mục và ghép video ngay.",
+      "toolName": "",
+      "condition": "User selected image_source = '{{image_source|ai}}'. Output YES if image_source is 'ai' (case-insensitive) or empty, or NO if image_source is a directory path.",
+      "x": 1290,
+      "y": 150
+    },
+    {
+      "id": "n6_ai_scenes",
+      "type": "agent",
+      "label": "Sinh ảnh AI minh họa",
+      "prompt": "Nội dung phân tích & kịch bản cảnh từ bước trước:\n{{nodes.n3}}\n\nPhong cách hình ảnh: '{{image_style|cinematic}}'.\nNhiệm vụ BẮT BUỘC: Tạo ra {{num_images|3}} bức ảnh minh họa trực quan bằng cách gọi tool 'image_generate' cho từng phân cảnh (KHÔNG hỏi lại người dùng, hãy tự động suy ra mô tả tiếng Anh phù hợp nếu nội dung ngắn):\n- Cảnh 1 (Mở đầu): gọi image_generate với prompt tiếng Anh mô tả bối cảnh mở đầu, aspect_ratio='landscape', output_path='temp/scene_1.jpg'.\n- Cảnh 2 (Thân bài): gọi image_generate với prompt tiếng Anh mô tả trọng tâm nội dung, aspect_ratio='landscape', output_path='temp/scene_2.jpg'.\n- Cảnh 3 (Kết luận): gọi image_generate với prompt tiếng Anh mô tả thông điệp kết bài, aspect_ratio='landscape', output_path='temp/scene_3.jpg'.\n(Nếu {{num_images|3}} > 3, tiếp tục tạo thêm scene_4.jpg, scene_5.jpg... tương ứng.)\nSau khi gọi xong 'image_generate' và các file ảnh đã được lưu thành công, liệt kê chính xác các đường dẫn ảnh đã tạo: temp/scene_1.jpg,temp/scene_2.jpg,temp/scene_3.jpg.",
+      "toolName": "",
+      "condition": "",
+      "x": 1605,
+      "y": 75
+    },
+    {
+      "id": "n7_make_video",
+      "type": "tool",
+      "label": "Ghép Video Slideshow",
+      "prompt": "video-audio-tools create_slideshow --image-dir \"{{image_source|ai}}\" --random-count {{num_images|3}} --images temp/scene_1.jpg,temp/scene_2.jpg,temp/scene_3.jpg --audio {{output_file|output.mp3}} --output {{video_output|output_video.mp4}} --slide-duration 5 --bg-mode blur",
+      "toolName": "run_skill",
+      "condition": "",
+      "x": 1605,
+      "y": 285
+    },
+    {
+      "id": "n8_video",
+      "type": "output",
+      "label": "Hoàn thành Video",
+      "prompt": "Tổng hợp kết quả chuyển đổi file văn bản '{{file_path}}' thành Video MP4:\n- Video hoàn thiện: temp/workflows/workflow_tts-file-reader-workflow/{{video_output|output_video.mp4}} (hoặc thư mục run tương ứng)\n- Âm thanh đọc TTS: {{output_file|output.mp3}} (Ngôn ngữ: {{language|vi}})\n- Nguồn ảnh sử dụng: {{image_source|ai}} (Số lượng: {{num_images|3}} ảnh)\n- Báo cáo chi tiết: thời lượng video, dung lượng và tóm tắt nội dung\n- Hướng dẫn người dùng xem và phát video trực tiếp trên giao diện Agent-OS hoặc tải về sử dụng.",
+      "toolName": "",
+      "condition": "",
+      "x": 1605,
+      "y": 465
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2",
+      "label": ""
+    },
+    {
+      "from": "n2",
+      "to": "n3",
+      "label": ""
+    },
+    {
+      "from": "n2",
+      "to": "n4",
+      "label": ""
+    },
+    {
+      "from": "n3",
+      "to": "n_router",
+      "label": ""
+    },
+    {
+      "from": "n4",
+      "to": "n4_concat",
+      "label": ""
+    },
+    {
+      "from": "n4_concat",
+      "to": "n_router",
+      "label": ""
+    },
+    {
+      "from": "n_router",
+      "to": "n5_audio",
+      "label": "NO"
+    },
+    {
+      "from": "n_router",
+      "to": "n_img_router",
+      "label": "YES"
+    },
+    {
+      "from": "n_img_router",
+      "to": "n6_ai_scenes",
+      "label": "YES"
+    },
+    {
+      "from": "n_img_router",
+      "to": "n7_make_video",
+      "label": "NO"
+    },
+    {
+      "from": "n6_ai_scenes",
+      "to": "n7_make_video",
+      "label": ""
+    },
+    {
+      "from": "n7_make_video",
+      "to": "n8_video",
+      "label": ""
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Agent OS CLI launcher.
+# Discovers the project root (parent of this script) and delegates to the
+# Python CLI entrypoint, activating the bundled virtualenv when present.
+# Supports service management commands: start, stop, restart, status.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$SCRIPT_DIR"
+VENV="$PROJECT_ROOT/venv"
+SEARXNG_DIR="$PROJECT_ROOT/searxng_local"
+PORT=38888
+
+if [ -x "$VENV/bin/python" ]; then
+    PYTHON="$VENV/bin/python"
+else
+    PYTHON="$(command -v python3 || true)"
+fi
+
+if [ -z "${PYTHON:-}" ]; then
+    echo "error: python3 not found" >&2
+    exit 1
+fi
+
+start_searxng() {
+    if [ -d "$SEARXNG_DIR" ] && [ -x "$SEARXNG_DIR/venv/bin/python" ]; then
+        if lsof -i :$PORT -sTCP:LISTEN >/dev/null 2>&1; then
+            echo "SearXNG is already running on port $PORT."
+        else
+            echo "Starting local SearXNG service on port $PORT..."
+            (cd "$SEARXNG_DIR" && SEARXNG_SETTINGS_PATH="$SEARXNG_DIR/settings.yml" PYTHONPATH="$SEARXNG_DIR" "$SEARXNG_DIR/venv/bin/python" "$SEARXNG_DIR/searx/webapp.py" > "$SEARXNG_DIR/searxng.out" 2>&1 &)
+            
+            # Poll up to 30 seconds for service start
+            for i in {1..30}; do
+                if lsof -i :$PORT -sTCP:LISTEN >/dev/null 2>&1; then
+                    echo "SearXNG started successfully on http://127.0.0.1:$PORT."
+                    return 0
+                fi
+                sleep 1
+            done
+            echo "Failed to start SearXNG within 30s. Check $SEARXNG_DIR/searxng.out for logs."
+            return 1
+        fi
+    else
+        echo "SearXNG local directory or virtualenv not found at $SEARXNG_DIR."
+        return 1
+    fi
+}
+
+stop_searxng() {
+    PID=$(lsof -t -i :$PORT -sTCP:LISTEN 2>/dev/null || true)
+    if [ -n "$PID" ]; then
+        echo "Stopping SearXNG service (PID: $PID)..."
+        kill "$PID" 2>/dev/null || true
+        sleep 1
+        echo "SearXNG stopped."
+    else
+        echo "SearXNG service is not running."
+    fi
+}
+
+status_searxng() {
+    PID=$(lsof -t -i :$PORT -sTCP:LISTEN 2>/dev/null || true)
+    if [ -n "$PID" ]; then
+        echo "SearXNG is RUNNING (PID: $PID, Port: $PORT)"
+        echo "URL: http://127.0.0.1:$PORT"
+    else
+        echo "SearXNG is STOPPED."
+    fi
+}
+
+# Check subcommands: start / stop / restart / status
+COMMAND="${1:-}"
+
+export PYTHONPATH="$PROJECT_ROOT"
+
+case "$COMMAND" in
+    start)
+        start_searxng
+        exec "$PYTHON" "$PROJECT_ROOT/src/cli/main.py" "$@"
+        ;;
+    stop)
+        stop_searxng
+        exec "$PYTHON" "$PROJECT_ROOT/src/cli/main.py" "$@"
+        ;;
+    restart)
+        stop_searxng
+        start_searxng
+        exec "$PYTHON" "$PROJECT_ROOT/src/cli/main.py" "$@"
+        ;;
+    status)
+        status_searxng
+        echo ""
+        exec "$PYTHON" "$PROJECT_ROOT/src/cli/main.py" "$@"
+        ;;
+    logs)
+        exec "$PYTHON" "$PROJECT_ROOT/src/cli/main.py" "$@"
+        ;;
+    *)
+        # Auto-ensure SearXNG is running when launching main CLI
+        start_searxng >/dev/null 2>&1 || true
+        exec "$PYTHON" "$PROJECT_ROOT/src/cli/main.py" "$@"
+        ;;
+esac

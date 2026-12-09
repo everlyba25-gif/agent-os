@@ -1,0 +1,157 @@
+{
+  "crew_id": "idea-validator",
+  "label": "Idea Validator & Business Case",
+  "tasks": [
+    {
+      "id": "n1",
+      "type": "input",
+      "label": "Idea Input",
+      "prompt": "Ý tưởng cần thẩm định: {{app_idea*}}\nThị trường mục tiêu: {{target_market|Việt Nam|Việt Nam,Đông Nam Á,Global,B2B / SME,B2C}}\nNgân sách dự kiến: {{budget|Dưới $5k (Bootstrap)|Dưới $5k (Bootstrap),$5k - $25k,$25k - $100k,Trên $100k,Chưa xác định}}\nNgày thực hiện: {{date}}",
+      "x": 80,
+      "y": 320,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n2",
+      "type": "agent",
+      "label": "Market & Demand Researcher",
+      "prompt": "Nghiên cứu thị trường và nhu cầu thực tế cho ý tưởng `{{app_idea*}}` tại thị trường `{{target_market|Việt Nam}}` (ngày {{date}}).\nThực hiện NGHIÊM NGẶT trong tối đa 4 lượt gọi tool:\n1. Gọi `web_search` (1–2 truy vấn phù hợp đúng lĩnh vực của `{{app_idea*}}`) để tìm quy mô thị trường, xu hướng tăng trưởng, mức độ sẵn sàng chi trả tại `{{target_market|Việt Nam}}`.\n2. Chọn 1–2 URL uy tín nhất và gọi `web_extract` đọc chi tiết.\n3. Trả về trực tiếp bản ghi chú (~1800–2500 ký tự) gồm: số liệu quy mô thị trường, pain point thực tế của khách hàng, xu hướng hiện tại kèm `[Tiêu đề](URL)`.\n\nQUY TẮC: Không gọi `write_file`. Không bịa số liệu hoặc URL.",
+      "x": 320,
+      "y": 160,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n3",
+      "type": "agent",
+      "label": "Competitor & Failure Researcher",
+      "prompt": "Tìm kiếm các đối thủ cạnh tranh trực tiếp/gián tiếp và bài học thất bại liên quan đến ý tưởng `{{app_idea*}}` tại `{{target_market|Việt Nam}}`.\nThực hiện NGHIÊM NGẶT trong tối đa 4 lượt gọi tool:\n1. Gọi `web_search` (1–2 truy vấn) để tìm sản phẩm/dịch vụ tương tự đang hoạt động, bảng giá của họ, đánh giá/phàn nàn từ người dùng, hoặc các dự án tương tự từng thất bại.\n2. Chọn 1–2 URL chất lượng nhất và gọi `web_extract` đọc chi tiết.\n3. Trả về trực tiếp bản ghi chú (~1800–2500 ký tự) gồm: 3–5 đối thủ cụ thể (mô hình, giá, điểm mạnh/yếu) và các rủi ro cạnh tranh kèm `[Tiêu đề](URL)`.\n\nQUY TẮC: Không gọi `write_file`. Không bịa đối thủ hoặc URL.",
+      "x": 320,
+      "y": 480,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n4",
+      "type": "agent",
+      "label": "Market Analyst",
+      "prompt": "Dựa trên dữ liệu thực tế từ `Market & Demand Researcher` và `Competitor & Failure Researcher`, hãy phân tích thị trường cho ý tưởng `{{app_idea*}}` (Thị trường: `{{target_market|Việt Nam}}`, Ngân sách: `{{budget|Dưới $5k (Bootstrap)}}`):\n\n## 🌍 Phân tích Thị trường\n### 1. Quy mô & Cơ hội (TAM / SAM / SOM)\nƯớc tính hợp lý kèm giả định rõ ràng và dẫn chứng từ dữ liệu tìm được.\n### 2. Khách hàng Mục tiêu & Pain Points\n- Chân dung khách hàng chính (Primary) và phụ (Secondary)\n- 3–5 nỗi đau cấp thiết nhất và mức độ sẵn sàng trả tiền\n### 3. Bức tranh Cạnh tranh\n| Đối thủ | Điểm mạnh | Điểm yếu / Khoảng trống | Mức giá |\n|---------|-----------|--------------------------|---------|\n### 4. Market Timing\nTại sao thời điểm này thuận lợi hoặc còn sớm/muộn?\n\nQUY TẮC: Không gọi `write_file`. Trả về trực tiếp nội dung phân tích.",
+      "x": 600,
+      "y": 160,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n5",
+      "type": "agent",
+      "label": "Devil's Advocate & Scorecard",
+      "prompt": "Đóng vai nhà đầu tư / chuyên gia phản biện khắt khe nhất, đọc dữ liệu từ `Market & Demand Researcher` và `Competitor & Failure Researcher` để thẩm định rủi ro cho `{{app_idea*}}` (Ngân sách: `{{budget|Dưới $5k (Bootstrap)}}`):\n\n## 😈 Phản biện & Chấm điểm Khả thi\n### 1. Top 5 Lý do Ý tưởng Có thể Thất bại\n### 2. Các Giả định Nguy hiểm cần Kiểm chứng Sớm\n### 3. Red Flags (Cảnh báo đỏ về chi phí, pháp lý, phân phối, cạnh tranh)\n### 4. Viability Scorecard (Chấm điểm 1–10 mỗi trục, tổng /50)\n| Tiêu chí | Điểm (/10) | Lý do |\n|----------|------------|-------|\n| Nỗi đau khách hàng (Pain Severity) | | |\n| Quy mô & Thời điểm thị trường | | |\n| Lợi thế cạnh tranh (Moat) | | |\n| Phù hợp ngân sách & Unit Economics | | |\n| Tính khả thi triển khai (Execution) | | |\n**Tổng điểm:** X/50\n\n### 5. Kết luận (BẮT BUỘC ghi rõ một trong hai từ khóa ở dòng cuối):\n- `VIABLE` (nếu tổng điểm >= 30/50 và không có rủi ro chí mạng không thể vượt qua)\n- `PIVOT_NEEDED` (nếu tổng điểm < 30/50 hoặc có rào cản không phù hợp ngân sách/thị trường)\n\nQUY TẮC: Không gọi `write_file`. Không nịnh hót. Trả về trực tiếp toàn bộ nội dung.",
+      "x": 600,
+      "y": 480,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n6",
+      "type": "router",
+      "label": "Viable Check",
+      "condition": "Đọc kết luận của Devil's Advocate & Scorecard: nếu kết quả ghi VIABLE (hoặc tổng điểm >= 30/50 và khả thi) thì trả lời YES. Nếu ghi PIVOT_NEEDED hoặc rủi ro quá lớn / không khả thi thì trả lời NO.",
+      "x": 860,
+      "y": 320,
+      "toolName": "",
+      "condition_field": "Đọc kết luận của Devil's Advocate & Scorecard: nếu kết quả ghi VIABLE (hoặc tổng điểm >= 30/50 và khả thi) thì trả lời YES. Nếu ghi PIVOT_NEEDED hoặc rủi ro quá lớn / không khả thi thì trả lời NO."
+    },
+    {
+      "id": "n7",
+      "type": "agent",
+      "label": "Business Case Builder",
+      "prompt": "Ý tưởng đạt ngưỡng khả thi (`VIABLE`). Hãy xây dựng Business Case thực chiến cho `{{app_idea*}}` phù hợp với ngân sách `{{budget|Dưới $5k (Bootstrap)}}` và thị trường `{{target_market|Việt Nam}}`:\n\n## 📋 Business Case\n### 1. Value Proposition (Định vị giá trị cốt lõi)\n### 2. Mô hình Doanh thu & Unit Economics\n- Mô hình thu phí & mức giá đề xuất\n- Ước tính chi phí vận hành, CAC/LTV sơ bộ & điểm hòa vốn\n### 3. Chiến lược Go-to-Market (0–12 tháng)\n- Giai đoạn 1 (0–3 tháng): Kiểm chứng & tìm 10–50 khách hàng đầu tiên\n- Giai đoạn 2 (3–6 tháng): Tối ưu kênh tăng trưởng\n- Giai đoạn 3 (6–12 tháng): Mở rộng quy mô\n### 4. Phạm vi MVP (Tinh gọn đúng ngân sách)\n- Must-have (3–5 tính năng cốt lõi)\n- Out-of-scope (những thứ chưa làm ở MVP)\n### 5. Chỉ số Thành công (Milestones: Tuần 4, Tháng 3, Tháng 12) & Khuyến nghị GO / CONDITIONAL GO\n\nQUY TẮC: Không gọi `write_file`. Trả về trực tiếp toàn bộ nội dung.",
+      "x": 1120,
+      "y": 160,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n8",
+      "type": "agent",
+      "label": "Pivot Advisor",
+      "prompt": "Ý tưởng hiện tại có rủi ro cao hoặc chưa khả thi với ngân sách `{{budget|Dưới $5k (Bootstrap)}}` tại `{{target_market|Việt Nam}}`. Hãy đề xuất phương án chuyển hướng (Pivot):\n\n## 🔄 Đề xuất Chuyển hướng (Pivot Recommendations)\n### 1. Điểm nghẽn cốt lõi của ý tưởng hiện tại\n### 2. 2–3 Phương án Pivot khả thi hơn\nVới mỗi Option (A, B, C): Thay đổi phân khúc/mô hình gì? Tại sao giải quyết được điểm nghẽn? Phù hợp ngân sách ra sao?\n### 3. Thử nghiệm kiểm chứng nhanh (Smoke Test 7–14 ngày)\nCách kiểm chứng phương án tốt nhất với chi phí tối thiểu trước khi code/đầu tư.\n\nQUY TẮC: Không gọi `write_file`. Trả về trực tiếp toàn bộ nội dung.",
+      "x": 1120,
+      "y": 480,
+      "toolName": "",
+      "condition": ""
+    },
+    {
+      "id": "n9",
+      "type": "output",
+      "label": "Validation Report",
+      "prompt": "Tổng hợp đầy đủ kết quả thực tế từ `Market Analyst`, `Devil's Advocate & Scorecard`, và `Business Case Builder` (hoặc `Pivot Advisor`) thành **Báo cáo Thẩm định Ý tưởng & Business Case** hoàn chỉnh bằng tiếng Việt cho ngày `{{date}}`.\n\nCấu trúc báo cáo:\n# 💡 Báo cáo Thẩm định Ý tưởng: {{app_idea*}}\n**Thị trường:** {{target_market|Việt Nam}} · **Ngân sách:** {{budget|Dưới $5k (Bootstrap)}} · **Ngày:** {{date}}\n\n## 1. Tóm tắt Quyết định (Executive Verdict & Scorecard)\n## 2. Phân tích Thị trường & Đối thủ Cạnh tranh\n## 3. Phản biện Rủi ro & Các Giả định cần Kiểm chứng\n## 4. Kế hoạch Business Case (hoặc Phương án Pivot)\n## 5. Bước hành động tiếp theo (Next 7 Days)\n## 6. Nguồn tham khảo\n(Chỉ liệt kê các URL thực tế đã thu thập từ các bước trước)\n\nQUY TẮC BẮT BUỘC:\n- Không bịa số liệu hoặc URL.\n- **KHÔNG gọi `write_file`** và **KHÔNG hỏi 'Bạn có muốn tiếp tục bước tiếp theo không'**.\n- Trả về **TOÀN BỘ nội dung báo cáo Markdown** này trong câu trả lời cuối cùng (hệ thống sẽ tự động lưu `idea_validation_report.md` vào thư mục run).",
+      "x": 1380,
+      "y": 320,
+      "toolName": "",
+      "condition": "",
+      "output_artifact": "idea_validation_report.md"
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n1",
+      "to": "n3"
+    },
+    {
+      "from": "n2",
+      "to": "n4"
+    },
+    {
+      "from": "n3",
+      "to": "n4"
+    },
+    {
+      "from": "n2",
+      "to": "n5"
+    },
+    {
+      "from": "n3",
+      "to": "n5"
+    },
+    {
+      "from": "n4",
+      "to": "n6"
+    },
+    {
+      "from": "n5",
+      "to": "n6"
+    },
+    {
+      "from": "n4",
+      "to": "n9"
+    },
+    {
+      "from": "n5",
+      "to": "n9"
+    },
+    {
+      "from": "n6",
+      "to": "n7",
+      "label": "YES"
+    },
+    {
+      "from": "n6",
+      "to": "n8",
+      "label": "NO"
+    },
+    {
+      "from": "n7",
+      "to": "n9"
+    },
+    {
+      "from": "n8",
+      "to": "n9"
+    }
+  ]
+}

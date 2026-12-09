@@ -1,0 +1,584 @@
+{
+  "arxiv": {
+    "use_count": 47,
+    "last_used_at": "2026-08-29T11:19:41.957823",
+    "created_at": "2026-06-02T07:55:41.611098",
+    "state": "active"
+  },
+  "xurl": {
+    "use_count": 5,
+    "last_used_at": "2026-06-04T03:38:15.887042",
+    "created_at": "2026-06-02T13:55:44.344324",
+    "state": "active"
+  },
+  "telegram": {
+    "use_count": 10,
+    "last_used_at": "2026-09-01T13:58:17.347786",
+    "created_at": "2026-06-02T13:57:10.341369",
+    "state": "active"
+  },
+  "nano-pdf": {
+    "use_count": 1,
+    "last_used_at": "2026-07-25T06:17:26.220889",
+    "created_at": "2026-06-04T01:31:53.815686",
+    "state": "active"
+  },
+  "himalaya": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.828821",
+    "state": "active"
+  },
+  "maps": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.835405",
+    "state": "active"
+  },
+  "teams-meeting-pipeline": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.847149",
+    "state": "active"
+  },
+  "minecraft-modpack-server": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.854072",
+    "state": "active"
+  },
+  "claude-code": {
+    "use_count": 1,
+    "last_used_at": "2026-07-30T00:55:29.423039",
+    "created_at": "2026-06-04T01:31:53.860670",
+    "state": "active"
+  },
+  "creative-ideation": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.869470",
+    "state": "active"
+  },
+  "youtube-content": {
+    "use_count": 8,
+    "last_used_at": "2026-09-02T05:52:13.338144",
+    "created_at": "2026-06-04T01:31:53.877112",
+    "state": "active"
+  },
+  "github-auth": {
+    "use_count": 2,
+    "last_used_at": "2026-08-06T14:03:55.773458",
+    "created_at": "2026-06-04T01:31:53.882313",
+    "state": "active"
+  },
+  "blogwatcher": {
+    "use_count": 13,
+    "last_used_at": "2026-10-04T15:06:36.054424",
+    "created_at": "2026-06-04T01:31:53.889135",
+    "state": "active"
+  },
+  "test-driven-development": {
+    "use_count": 2,
+    "last_used_at": "2026-08-25T07:14:50.985245",
+    "created_at": "2026-06-04T01:31:53.897976",
+    "state": "active"
+  },
+  "github-repo-management": {
+    "use_count": 1,
+    "last_used_at": "2026-09-29T15:09:31.067264",
+    "created_at": "2026-06-04T01:31:53.905381",
+    "state": "active"
+  },
+  "systematic-debugging": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.914459",
+    "state": "active"
+  },
+  "openhue": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.920551",
+    "state": "active"
+  },
+  "heartmula": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.930752",
+    "state": "active"
+  },
+  "kanban-worker": {
+    "use_count": 31,
+    "last_used_at": "2026-11-29T12:50:08.601238",
+    "created_at": "2026-06-04T01:31:53.936171",
+    "state": "active"
+  },
+  "godmode": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.942843",
+    "state": "active"
+  },
+  "github-pr-workflow": {
+    "use_count": 1,
+    "last_used_at": "2026-10-21T16:30:13.554170",
+    "created_at": "2026-06-04T01:31:53.947599",
+    "state": "active"
+  },
+  "huggingface-hub": {
+    "use_count": 1,
+    "last_used_at": "2026-10-25T06:35:42.394615",
+    "created_at": "2026-06-04T01:31:53.951619",
+    "state": "active"
+  },
+  "comfyui": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.955132",
+    "state": "active"
+  },
+  "baoyu-infographic": {
+    "use_count": 2,
+    "last_used_at": "2026-08-07T09:45:52.713883",
+    "created_at": "2026-06-04T01:31:53.963938",
+    "state": "active"
+  },
+  "jupyter-live-kernel": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.967676",
+    "state": "active"
+  },
+  "songwriting-and-ai-music": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.972742",
+    "state": "active"
+  },
+  "kanban-codex-lane": {
+    "use_count": 1,
+    "last_used_at": "2026-08-05T05:23:40.305558",
+    "created_at": "2026-06-04T01:31:53.977560",
+    "state": "active"
+  },
+  "plan": {
+    "use_count": 1,
+    "last_used_at": "2026-07-30T01:02:38.262260",
+    "created_at": "2026-06-04T01:31:53.981715",
+    "state": "active"
+  },
+  "ascii-video": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.985108",
+    "state": "active"
+  },
+  "spotify": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.988894",
+    "state": "active"
+  },
+  "linear": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.994229",
+    "state": "active"
+  },
+  "webhook-subscriptions": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:53.998847",
+    "state": "active"
+  },
+  "codex": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.002206",
+    "state": "active"
+  },
+  "touchdesigner-mcp": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.011224",
+    "state": "active"
+  },
+  "excalidraw": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.016174",
+    "state": "active"
+  },
+  "claude-design": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.021876",
+    "state": "active"
+  },
+  "ascii-art": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.027628",
+    "state": "active"
+  },
+  "polymarket": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.032493",
+    "state": "active"
+  },
+  "notion": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.035780",
+    "state": "active"
+  },
+  "design-md": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.042374",
+    "state": "active"
+  },
+  "apple-reminders": {
+    "use_count": 3,
+    "last_used_at": "2026-07-17T06:54:38.108483",
+    "created_at": "2026-06-04T01:31:54.046772",
+    "state": "active"
+  },
+  "macos-computer-use": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.050907",
+    "state": "active"
+  },
+  "airtable": {
+    "use_count": 1,
+    "last_used_at": "2026-07-02T04:40:00.421614",
+    "created_at": "2026-06-04T01:31:54.055509",
+    "state": "active"
+  },
+  "kanban-orchestrator": {
+    "use_count": 7,
+    "last_used_at": "2026-10-11T15:01:10.761074",
+    "created_at": "2026-06-04T01:31:54.060583",
+    "state": "active"
+  },
+  "powerpoint": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.064805",
+    "state": "active"
+  },
+  "baoyu-comic": {
+    "use_count": 14,
+    "last_used_at": "2026-10-14T02:39:14.150988",
+    "created_at": "2026-06-04T01:31:54.068405",
+    "state": "active"
+  },
+  "agent-os-skill-authoring": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.073579",
+    "state": "active"
+  },
+  "python-debugpy": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.077557",
+    "state": "active"
+  },
+  "github-code-review": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.084942",
+    "state": "active"
+  },
+  "native-mcp": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.090408",
+    "state": "active"
+  },
+  "google-workspace": {
+    "use_count": 3,
+    "last_used_at": "2026-07-18T11:21:19.883270",
+    "created_at": "2026-06-04T01:31:54.095005",
+    "state": "active"
+  },
+  "llm-wiki": {
+    "use_count": 5,
+    "last_used_at": "2026-08-22T09:10:21.005116",
+    "created_at": "2026-06-04T01:31:54.099920",
+    "state": "active"
+  },
+  "github-issues": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.103672",
+    "state": "active"
+  },
+  "popular-web-designs": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.108400",
+    "state": "active"
+  },
+  "manim-video": {
+    "use_count": 1,
+    "last_used_at": "2026-07-02T04:40:00.408044",
+    "created_at": "2026-06-04T01:31:54.112560",
+    "state": "active"
+  },
+  "pixel-art": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.115450",
+    "state": "active"
+  },
+  "codebase-inspection": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.120583",
+    "state": "active"
+  },
+  "writing-plans": {
+    "use_count": 3,
+    "last_used_at": "2026-08-07T10:27:15.997449",
+    "created_at": "2026-06-04T01:31:54.126394",
+    "state": "active"
+  },
+  "pretext": {
+    "use_count": 2,
+    "last_used_at": "2026-08-07T10:30:04.832264",
+    "created_at": "2026-06-04T01:31:54.131349",
+    "state": "active"
+  },
+  "spike": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.137509",
+    "state": "active"
+  },
+  "agent-os": {
+    "use_count": 2,
+    "last_used_at": "2026-08-07T10:27:53.370992",
+    "created_at": "2026-06-04T01:31:54.144235",
+    "state": "active"
+  },
+  "requesting-code-review": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.153910",
+    "state": "active"
+  },
+  "imessage": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.160729",
+    "state": "active"
+  },
+  "obsidian": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.165243",
+    "state": "active"
+  },
+  "baoyu-article-illustrator": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.169412",
+    "state": "active"
+  },
+  "findmy": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.175996",
+    "state": "active"
+  },
+  "songsee": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.180372",
+    "state": "active"
+  },
+  "pokemon-player": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.186583",
+    "state": "active"
+  },
+  "apple-notes": {
+    "use_count": 3,
+    "last_used_at": "2026-07-17T06:54:37.847993",
+    "created_at": "2026-06-04T01:31:54.192772",
+    "state": "active"
+  },
+  "gif-search": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.198209",
+    "state": "active"
+  },
+  "humanizer": {
+    "use_count": 4,
+    "last_used_at": "2026-08-08T04:43:43.173455",
+    "created_at": "2026-06-04T01:31:54.203318",
+    "state": "active"
+  },
+  "p5js": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.211321",
+    "state": "active"
+  },
+  "architecture-diagram": {
+    "use_count": 17,
+    "last_used_at": "2026-08-21T09:21:45.160929",
+    "created_at": "2026-06-04T01:31:54.216799",
+    "state": "active"
+  },
+  "ocr-and-documents": {
+    "use_count": 4,
+    "last_used_at": "2026-08-07T03:33:55.361855",
+    "created_at": "2026-06-04T01:31:54.222152",
+    "state": "active"
+  },
+  "node-inspect-debugger": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.228491",
+    "state": "active"
+  },
+  "debugging-agent_os-tui-commands": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.233641",
+    "state": "active"
+  },
+  "subagent-driven-development": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.240055",
+    "state": "active"
+  },
+  "sketch": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.245442",
+    "state": "active"
+  },
+  "opencode": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-04T01:31:54.250458",
+    "state": "active"
+  },
+  "research-paper-writing": {
+    "use_count": 2,
+    "last_used_at": "2026-08-07T10:00:37.666834",
+    "created_at": "2026-06-04T01:31:54.255411",
+    "state": "active"
+  },
+  "debugging-agent-os-tui-commands": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-06-05T04:24:38.399571",
+    "state": "active"
+  },
+  "tts-vietnamese": {
+    "use_count": 8,
+    "last_used_at": "2026-07-30T09:52:03.350146",
+    "created_at": "2026-07-16T08:48:38.197633",
+    "state": "active"
+  },
+  "whisper-stt": {
+    "use_count": 32,
+    "last_used_at": "2026-08-10T15:14:33.299780",
+    "created_at": "2026-07-16T08:48:38.316613",
+    "state": "active"
+  },
+  "video-audio-tools": {
+    "use_count": 37,
+    "last_used_at": "2026-12-03T10:11:50.079908",
+    "created_at": "2026-07-16T08:48:38.366725",
+    "state": "active"
+  },
+  "imap-smtp-email": {
+    "use_count": 27,
+    "last_used_at": "2026-10-14T02:38:22.173684",
+    "created_at": "2026-07-18T11:25:29.511412",
+    "state": "active"
+  },
+  "xlsx": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-07-22T03:07:17.985037",
+    "state": "active"
+  },
+  "pdf": {
+    "use_count": 3,
+    "last_used_at": "2026-07-22T05:05:02.372749",
+    "created_at": "2026-07-22T03:07:17.990219",
+    "state": "active"
+  },
+  "docx": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-07-22T03:07:18.122405",
+    "state": "active"
+  },
+  "markdown-exporter": {
+    "use_count": 34,
+    "last_used_at": "2026-11-16T03:04:56.448642",
+    "created_at": "2026-07-22T03:44:01.614341",
+    "state": "active"
+  },
+  "tin-ai-news": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-08-30T07:53:41.632833",
+    "state": "active"
+  },
+  "smart_model_router": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-09-29T08:54:29.856401",
+    "state": "active"
+  },
+  "cron_stream_filter": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-09-29T08:54:29.917302",
+    "state": "active"
+  },
+  "prompt_shield": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-09-29T08:54:29.991324",
+    "state": "active"
+  },
+  "kanban_auto_triage": {
+    "use_count": 1,
+    "last_used_at": "2026-10-11T14:01:44.082192",
+    "created_at": "2026-09-29T08:54:30.117840",
+    "state": "active"
+  },
+  "tts": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-10-11T14:00:50.872667",
+    "state": "active"
+  },
+  "test-ci-pipeline-flow": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-10-12T07:52:35.043549",
+    "state": "active"
+  },
+  "api-test-learning-flow": {
+    "use_count": 0,
+    "last_used_at": null,
+    "created_at": "2026-10-12T07:54:18.291185",
+    "state": "active"
+  }
+}

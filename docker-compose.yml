@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  agent-os:
+    build: .
+    ports:
+      - "8000:8000"
+      - "5020:5020"
+    env_file:
+      - .env
+    environment:
+      - API_HOST=0.0.0.0
+      - ENVIRONMENT=${ENVIRONMENT:-production}
+      - DB_PATH=/app/data/memory.db
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - FERNET_KEY=${FERNET_KEY:-}
+      - AGENT_OS_ENCRYPTION_KEY=${AGENT_OS_ENCRYPTION_KEY:-}
+    # Agent OS Security Rule 1: Container Hardening
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      # Mount all runtime-writable directories so read_only: true works cleanly
+      - ./data:/app/data
+      - ./var/log:/app/var/log
+      - ./temp:/app/temp
+      - ./workspaces:/app/workspaces
+      - ./uploads:/app/uploads
+      - ./skills:/app/skills
+      - ./skills_drafts:/app/skills_drafts
+    # Drop Linux capabilities to prevent privilege escalation
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
