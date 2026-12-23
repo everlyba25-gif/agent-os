@@ -100,10 +100,8 @@ def recover_stale_running_tasks(force_all: bool = False, timeout_seconds: int = 
                 recovered = 0
                 if stale_ids:
                     placeholders = ','.join('?' for _ in stale_ids)
-                    cursor.execute(
-                        f"UPDATE kanban_tasks SET status = 'ready', execution_id = NULL, locked_at = NULL WHERE id IN ({placeholders})",
-                        stale_ids
-                    )
+                    sql = f"UPDATE kanban_tasks SET status = 'ready', execution_id = NULL, locked_at = NULL WHERE id IN ({placeholders})"
+                    cursor.execute(sql, stale_ids)
                     recovered = cursor.rowcount
 
             conn.commit()

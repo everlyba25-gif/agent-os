@@ -1,7 +1,7 @@
 {
   "crew_id": "video-dubbing-online",
   "label": "Video Dubbing: Online Preview",
-  "description": "Dịch và lồng tiếng Việt trực tuyến cho video YouTube (hỗ trợ video dài bằng cách chia block phụ đề và dịch song song). Sử dụng Piper TTS tại local qua ONNX Runtime.",
+  "description": "Dịch và lồng tiếng Việt trực tuyến cho video YouTube hoặc file local (video/audio/sub). Tự động nhận diện đầu vào không qua LLM, tối ưu Whisper STT (--beam-size 1), dịch song song và xuất preview_player.html độc lập.",
   "variables": {
     "input_source": "https://youtu.be/rXFV1ivDe6c?si=DRsMQcjYAGoNDh3n",
     "job_prefix": "dubbing",
@@ -12,12 +12,12 @@
   "tasks": [
     {
       "id": "download-source",
-      "type": "agent",
+      "type": "tool",
       "label": "Chuẩn bị phụ đề hoặc video đầu vào",
-      "prompt": "Chuẩn bị input source `{{input_source*}}`.\n1. Nếu là URL YouTube (bắt đầu bằng `http://` hoặc `https://`): gọi ĐÚNG 1 LẦN tool `run_skill(skill_name='video-audio-tools', action='download_youtube', action_args='--url {{input_source*}} --output dubbing_input.mp4 --subtitles --subtitles-output dubbing_transcript_en.json --audio-output dubbing_original_audio.wav --mode preview')`.\n2. Nếu là đường dẫn file local: dùng `terminal` chạy `cp \"{{input_source*}}\" dubbing_input.mp4`.\n3. Kiểm tra ĐÚNG kết quả trả về từ bước trên:\n   - Nếu output của `run_skill` có `[SUBTITLES_STATUS] AVAILABLE` (hoặc tạo thành công `dubbing_transcript_en.json`): trả về `SUBTITLES_STATUS: RETRIEVED`.\n   - Ngược lại (nếu thấy `[SUBTITLES_STATUS] NOT_FOUND` hoặc là file local chưa có phụ đề): trả về `SUBTITLES_STATUS: NOT_FOUND`.\n\nQUY TẮC BẮT BUỘC:\n- TUYỆT ĐỐI CẤM dùng `sandbox_execute`, `web_search`, `read_file`, `write_file`.\n- Không được bịa `SUBTITLES_STATUS: RETRIEVED` nếu `[SUBTITLES_STATUS]` là `NOT_FOUND`.",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools prepare_input --source \"{{input_source*}}\" --output dubbing_input.mp4 --subtitles-output dubbing_transcript_en.json --audio-output dubbing_original_audio.wav",
       "x": 80,
       "y": 320,
-      "toolName": "",
       "condition": ""
     },
     {
@@ -32,22 +32,22 @@
     },
     {
       "id": "extract-audio",
-      "type": "agent",
+      "type": "tool",
       "label": "Chuẩn bị audio (khi không có sub)",
-      "prompt": "Kiểm tra xem `dubbing_original_audio.wav` đã được `download_youtube` tải sẵn chưa bằng `terminal` (`ls -la dubbing_original_audio.wav 2>/dev/null || echo MISSING`).\n- Nếu đã tồn tại: trả về ngay `AUDIO_READY: dubbing_original_audio.wav`.\n- Nếu `MISSING` (do nguồn là file video local `dubbing_input.mp4`): gọi `run_skill(skill_name='video-audio-tools', action='extract_audio', action_args='--input dubbing_input.mp4 --output dubbing_original_audio.wav')`.",
+      "toolName": "run_skill",
+      "prompt": "video-audio-tools extract_audio --input dubbing_input.mp4 --output dubbing_original_audio.wav",
       "x": 560,
       "y": 430,
-      "toolName": "",
       "condition": ""
     },
     {
       "id": "transcribe",
-      "type": "agent",
+      "type": "tool",
       "label": "STT bằng Whisper (khi không có sub)",
-      "prompt": "Gọi `run_skill(skill_name='whisper-stt', action='transcribe', action_args='--input dubbing_original_audio.wav --output dubbing_transcript_en.json --language en --model {{whisper_model|base|tiny,base,small,medium,large-v3}}')` để tạo file transcript tiếng Anh.",
+      "toolName": "run_skill",
+      "prompt": "whisper-stt transcribe --input dubbing_original_audio.wav --output dubbing_transcript_en.json --language en --model {{whisper_model|base|tiny,base,small,medium,large-v3}} --beam-size 1 --skip-existing",
       "x": 800,
       "y": 430,
-      "toolName": "",
       "condition": ""
     },
     {
@@ -65,7 +65,7 @@
       "type": "for_each",
       "label": "Dịch EN → VI song song từng block",
       "items_source": "nodes.split-subtitles",
-      "concurrency_limit": 3,
+      "concurrency_limit": 5,
       "prompt": "Bạn đang dịch 1 block phụ đề: {{item}}.\n1. Dùng `read_file` đọc file `input_file` trong đối tượng JSON trên.\n2. Tham khảo `context_before` để giữ mạch văn, rồi dịch toàn bộ các câu trong `segments` từ tiếng Anh sang tiếng Việt tự nhiên, súc tích, chuẩn văn nói để khớp nhịp thuyết minh (start/end).\n3. Giữ nguyên `id`, `start`, `end` của từng segment và dùng `write_file` ghi kết quả JSON hợp lệ dạng {\"segments\": [...]} vào đúng đường dẫn `output_file` trong đối tượng trên.\n4. Trả về ngắn gọn tên file `output_file` đã ghi.",
       "x": 1060,
       "y": 200,
@@ -97,7 +97,7 @@
       "type": "tool",
       "label": "Xuất Preview Player HTML độc lập",
       "toolName": "run_skill",
-      "prompt": "video-audio-tools generate_preview_html --video {{input_source*}} --audio dubbing_vi_audio.mp3 --en-sub dubbing_transcript_en.json --vi-sub dubbing_transcript_vi.json --output preview_player.html",
+      "prompt": "video-audio-tools generate_preview_html --video \"{{input_source*}}\" --audio dubbing_vi_audio.mp3 --en-sub dubbing_transcript_en.json --vi-sub dubbing_transcript_vi.json --output preview_player.html",
       "x": 1185,
       "y": 705,
       "condition": ""

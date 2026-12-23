@@ -80,11 +80,85 @@ class CrewOrchestratorService:
         action_type: str,
         action_payload: Dict[str, Any],
         risk_level: str = "high",
+        *,
+        initiator_kind: str = "person",
+        initiator_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+        bypass_policy: bool = False,
     ) -> Dict[str, Any]:
-        """Creates an action approval in DB, emits an A2A envelope, and pauses execution until resolved."""
+        """
+        Evaluates ActionPolicyGateway before creating an action approval in DB.
+        - allow -> records audit log and returns APPROVED immediately (no pause)
+        - deny -> records audit log and returns REJECTED immediately
+        - simulate -> records audit log and returns SIMULATED immediately
+        - ask -> creates DB approval, emits APPROVAL_REQUEST with card metadata, and waits
+        """
         import src.memory.db as db_mod
+        from src.safety.audit_ledger import record_audit_event
+        from src.safety.policy_gateway import (
+            ActionContext,
+            evaluate_action,
+            load_policy_snapshot,
+        )
 
-        repo = db_mod.memory_db.crew_repo
+        db = db_mod.memory_db
+        conn = db.get_connection() if hasattr(db, "get_connection") else getattr(db, "conn", None)
+        eff_session_id = session_id or action_payload.get("goal_id") or crew_id
+        decision = None
+
+        if not bypass_policy and conn is not None:
+            try:
+                snapshot = load_policy_snapshot(
+                    conn, crew_id=crew_id, bot_id=requesting_agent_id, session_id=eff_session_id
+                )
+                ctx = ActionContext(
+                    tool_name=action_type,
+                    args=action_payload if isinstance(action_payload, dict) else {},
+                    app_id=str(action_payload.get("app_id") or "internal"),
+                    crew_id=crew_id,
+                    session_id=eff_session_id,
+                    bot_id=requesting_agent_id,
+                    initiator_kind=initiator_kind,
+                    initiator_id=initiator_id,
+                    command=action_payload.get("command") if isinstance(action_payload, dict) else None,
+                    target_resource_id=action_payload.get("target_resource_id") if isinstance(action_payload, dict) else None,
+                    simulate_writes=bool(action_payload.get("simulate_writes")),
+                    approval_mode=snapshot["mode"],
+                    ask_before=snapshot["ask_before"],
+                    rules=snapshot["rules"],
+                    tool_permissions=snapshot["tool_permissions"],
+                )
+                decision = evaluate_action(ctx)
+
+                if decision.outcome in ("allow", "deny", "simulate"):
+                    audit_outcome = {
+                        "allow": "allowed",
+                        "deny": "refused",
+                        "simulate": "simulated",
+                    }[decision.outcome]
+                    record_audit_event(
+                        conn,
+                        tool_name=action_type,
+                        outcome=audit_outcome,
+                        crew_id=crew_id,
+                        session_id=eff_session_id,
+                        bot_id=requesting_agent_id,
+                        initiator_kind=initiator_kind,
+                        initiator_id=initiator_id,
+                        risk_category=decision.risk_category,
+                        policy_rule=decision.rule,
+                        payload=action_payload,
+                    )
+                    status_map = {"allow": "APPROVED", "deny": "REJECTED", "simulate": "SIMULATED"}
+                    return {
+                        "approval_id": None,
+                        "status": status_map[decision.outcome],
+                        "policy_decision": decision.to_dict(),
+                    }
+            except Exception as exc:
+                logger.warning(f"[CrewOrchestratorService] Policy gateway error, falling back to manual ask: {exc}")
+
+        repo = db.crew_repo
         appr = repo.create_action_approval(
             crew_id=crew_id,
             requesting_agent_id=requesting_agent_id,
@@ -94,6 +168,24 @@ class CrewOrchestratorService:
             goal_id=action_payload.get("goal_id"),
         )
 
+        if conn is not None:
+            try:
+                record_audit_event(
+                    conn,
+                    tool_name=action_type,
+                    outcome="paused_for_approval",
+                    crew_id=crew_id,
+                    session_id=eff_session_id,
+                    bot_id=requesting_agent_id,
+                    initiator_kind=initiator_kind,
+                    initiator_id=initiator_id,
+                    risk_category=decision.risk_category if decision else None,
+                    policy_rule=decision.rule if decision else "manual_approval",
+                    payload=action_payload,
+                )
+            except Exception as exc:
+                logger.warning(f"[CrewOrchestratorService] Failed to record paused audit event: {exc}")
+
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -101,6 +193,11 @@ class CrewOrchestratorService:
         future = loop.create_future()
         self._pending_approvals[appr["id"]] = future
 
+        allowed_choices = (
+            list(decision.allowed_choices)
+            if decision and decision.allowed_choices
+            else ["allow_once", "allow_conversation", "always_allow_bot", "deny"]
+        )
         repo.create_team_message(
             crew_id=crew_id,
             sender_type="system",
@@ -108,7 +205,16 @@ class CrewOrchestratorService:
             sender_name="Security Guardrail",
             content=f"⚠️ Yêu cầu phê duyệt hành động rủi ro: `{action_type}` (Mã: #{appr['id']})",
             message_type="APPROVAL_REQUEST",
-            metadata={"approval_id": appr["id"], "action_type": action_type},
+            metadata={
+                "approval_id": appr["id"],
+                "action_type": action_type,
+                "card_type": "action_approval",
+                "bot_id": requesting_agent_id,
+                "risk_category": decision.risk_category if decision else risk_level,
+                "reason": decision.reason if decision else f"Yêu cầu phê duyệt cho hành động {action_type}.",
+                "allowed_choices": allowed_choices,
+                "payload": action_payload,
+            },
         )
 
         return await future

@@ -256,6 +256,54 @@ class TraceMiddleware:
 app.add_middleware(TraceMiddleware)
 
 
+class SecurityHeadersMiddleware:
+    """Adds security headers to all HTTP responses."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_security_headers(message):
+            if message["type"] == "http.response.start":
+                raw_headers = list(message.get("headers", []))
+                # Add security headers
+                raw_headers.extend([
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"x-xss-protection", b"1; mode=block"),
+                    (b"referrer-policy", b"strict-origin-when-cross-origin"),
+                    (b"permissions-policy", b"geolocation=(), microphone=(), camera=()"),
+                ])
+                # CSP - restrictive but allows inline styles/scripts for Swagger UI
+                csp = (
+                    "default-src 'self'; "
+                    "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+                    "style-src 'self' 'unsafe-inline'; "
+                    "img-src 'self' data:; "
+                    "font-src 'self'; "
+                    "connect-src 'self'; "
+                    "frame-ancestors 'none'; "
+                    "base-uri 'self'; "
+                    "form-action 'self'"
+                )
+                raw_headers.append((b"content-security-policy", csp.encode("latin-1")))
+                # HSTS - only in production
+                import os
+                if os.getenv("ENVIRONMENT", "development").lower() in ("production", "prod"):
+                    raw_headers.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains; preload"))
+                message["headers"] = raw_headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
+
+
+app.add_middleware(SecurityHeadersMiddleware)
+
+
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     return JSONResponse(

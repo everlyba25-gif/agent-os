@@ -39,10 +39,7 @@ class MemoryDB:
     def __init__(self, db_path: Optional[str] = None, lazy: bool = False):
         self._db_path = db_path or os.getenv("DB_PATH", "memory.db")
         self._schema_initialized = False
-        self.conn_mgr = DatabaseConnectionManager(
-            self._db_path,
-            on_first_connect=self._bootstrap_schema_on_conn,
-        )
+        self.conn_mgr = DatabaseConnectionManager(self._db_path)
 
         # Domain Repositories (lightweight, no DB I/O until queried)
         self.agent_repo = AgentRepository(self.conn_mgr)
@@ -101,21 +98,14 @@ class MemoryDB:
         return self.conn_mgr._get_pool() if hasattr(self, "conn_mgr") and self.conn_mgr is not None else None
 
     def _bootstrap_schema_on_conn(self, conn: sqlite3.Connection):
-        self._schema_initialized = True
+        """Legacy method kept for compatibility. Use initialize_schema instead."""
         init_all_tables(conn)
         seed_builtin_workflows(conn)
         self.automation_repo.ensure_workflow_schedule_columns()
 
     def _init_db(self):
         self._schema_initialized = True
-        self.conn_mgr._initialized = True
-        conn = self.conn_mgr.get_connection()
-        try:
-            init_all_tables(conn)
-            seed_builtin_workflows(conn)
-            self.automation_repo.ensure_workflow_schedule_columns()
-        finally:
-            conn.close()
+        self.conn_mgr.initialize_schema(self._bootstrap_schema_on_conn)
 
     def ensure_schema(self):
         return self._init_db()

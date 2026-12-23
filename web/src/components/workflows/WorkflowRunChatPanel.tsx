@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -14,6 +14,7 @@ import {
   FileOutput,
   FileText,
   GitBranch,
+  Layers,
   Loader2,
   Maximize2,
   Menu,
@@ -21,12 +22,15 @@ import {
   PanelRightClose,
   PanelRightOpen,
   PlayCircle,
+  RotateCcw,
   SkipForward,
   Wrench,
   XCircle,
 } from 'lucide-react';
-import { WorkflowTask, WorkflowTaskStatus } from '@/lib/workflow-utils';
+import { canRerunFromNode, WorkflowEdge, WorkflowTask, WorkflowTaskStatus } from '@/lib/workflow-utils';
 import { PreviewableWorkflowFile } from './WorkflowFileViewerModal';
+import WorkflowNodeDetailModal from './WorkflowNodeDetailModal';
+import { parseForEachProgress } from './workflowTypes';
 
 export interface WorkflowRunSummary {
   run_id: string;
@@ -41,6 +45,7 @@ interface WorkflowRunChatPanelProps {
   onToggleOpen: (open: boolean) => void;
   workflowId: string | null;
   tasks: WorkflowTask[];
+  edges?: WorkflowEdge[];
   runState: Record<string, WorkflowTaskStatus>;
   nodeResults: Record<string, string>;
   nodeSteps: Record<string, any[]>;
@@ -49,6 +54,7 @@ interface WorkflowRunChatPanelProps {
   workflowRuns: WorkflowRunSummary[];
   selectedRunId: string | null;
   onSelectRun: (runId: string) => void;
+  onRetryFromNode?: (nodeId: string) => void;
   onPreviewFile: (file: PreviewableWorkflowFile) => void;
   onOpenDubbingPreview?: () => void;
   apiBase: string;
@@ -63,6 +69,9 @@ function getNodeTypeIcon(type: string) {
       return <Wrench size={15} color="#f59e0b" />;
     case 'router':
       return <GitBranch size={15} color="#8b5cf6" />;
+    case 'for_each':
+    case 'batch':
+      return <Layers size={15} color="#0ea5e9" />;
     case 'output':
       return <FileOutput size={15} color="#ef4444" />;
     default:
@@ -92,6 +101,7 @@ export default function WorkflowRunChatPanel({
   onToggleOpen,
   workflowId,
   tasks,
+  edges = [],
   runState,
   nodeResults,
   nodeSteps,
@@ -100,6 +110,7 @@ export default function WorkflowRunChatPanel({
   workflowRuns,
   selectedRunId,
   onSelectRun,
+  onRetryFromNode,
   onPreviewFile,
   onOpenDubbingPreview,
   apiBase,
@@ -111,6 +122,15 @@ export default function WorkflowRunChatPanel({
   const [isMaximized, setIsMaximized] = useState<boolean>(false);
   const [isResizing, setIsResizing] = useState<boolean>(false);
   const [runArtifacts, setRunArtifacts] = useState<Array<{ url: string; name: string; ext: string; size?: number }>>([]);
+  const [openMenu, setOpenMenu] = useState<{
+    nodeId: string;
+    top: number;
+    left: number;
+    flipped: boolean;
+  } | null>(null);
+  const [detailNodeId, setDetailNodeId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
   const handleStartResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -158,7 +178,7 @@ export default function WorkflowRunChatPanel({
     });
   }, [tasks, runState]);
 
-  // Reset collapse state when switching run session
+  // Reset collapse state & close menus when switching run session
   useEffect(() => {
     const initial: Record<string, boolean> = {};
     tasks.forEach((t) => {
@@ -168,7 +188,38 @@ export default function WorkflowRunChatPanel({
       }
     });
     setExpandedNodes(initial);
+    setOpenMenu(null);
+    setDetailNodeId(null);
   }, [selectedRunId]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (menuRef.current?.contains(target) || menuTriggerRef.current?.contains(target)) {
+        return;
+      }
+      setOpenMenu(null);
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setOpenMenu(null);
+        menuTriggerRef.current?.focus();
+      } else if (e.key === 'Tab') {
+        setOpenMenu(null);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenu]);
 
   const visibleTasks = useMemo(() => {
     const active = tasks.filter((t) => {
@@ -285,6 +336,56 @@ export default function WorkflowRunChatPanel({
   const toggleNode = (nodeId: string) => {
     setExpandedNodes((prev) => ({ ...prev, [nodeId]: !prev[nodeId] }));
   };
+
+  const handleOpenNodeMenu = (e: React.MouseEvent<HTMLButtonElement>, nodeId: string) => {
+    e.stopPropagation();
+    if (openMenu?.nodeId === nodeId) {
+      setOpenMenu(null);
+      return;
+    }
+    const triggerEl = e.currentTarget;
+    menuTriggerRef.current = triggerEl;
+    const rect = triggerEl.getBoundingClientRect();
+    const MENU_WIDTH = 240;
+    const MENU_HEIGHT = 132;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const flipped = spaceBelow < MENU_HEIGHT + 12 && rect.top > MENU_HEIGHT + 12;
+    const top = flipped ? Math.max(8, rect.top - MENU_HEIGHT - 6) : Math.min(window.innerHeight - MENU_HEIGHT - 8, rect.bottom + 6);
+    const left = Math.max(8, Math.min(window.innerWidth - MENU_WIDTH - 8, rect.left));
+    setOpenMenu({ nodeId, top, left, flipped });
+  };
+
+  const handleMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'));
+    if (items.length === 0) return;
+    e.preventDefault();
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIndex = 0;
+    if (e.key === 'ArrowDown') {
+      nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % items.length;
+    } else if (e.key === 'ArrowUp') {
+      nextIndex = currentIndex < 0 ? items.length - 1 : (currentIndex - 1 + items.length) % items.length;
+    } else if (e.key === 'End') {
+      nextIndex = items.length - 1;
+    }
+    items[nextIndex]?.focus();
+  };
+
+  const menuTask = openMenu ? tasks.find((t) => t.id === openMenu.nodeId) || null : null;
+  const menuRerunCheck = menuTask
+    ? canRerunFromNode(menuTask.id, edges, runState, isRunning, selectedRunId)
+    : { allowed: false };
+
+  const detailTask = detailNodeId ? tasks.find((t) => t.id === detailNodeId) || null : null;
+  const detailStatus = detailTask ? runState[detailTask.id] || 'idle' : 'idle';
+  const detailResult = detailTask ? nodeResults[detailTask.id] || '' : '';
+  const detailSteps = detailTask ? nodeSteps[detailTask.id] || [] : [];
+  const detailMeta = detailTask ? nodeMeta[detailTask.id] : undefined;
+  const detailDocs = detailTask ? extractDocItems(detailResult, detailSteps, detailTask.type === 'output') : [];
+  const detailRerunCheck = detailTask
+    ? canRerunFromNode(detailTask.id, edges, runState, isRunning, selectedRunId)
+    : { allowed: false };
 
   // Collapsed state: slim vertical rail on the right edge
   if (!isOpen) {
@@ -566,6 +667,9 @@ export default function WorkflowRunChatPanel({
 
       {/* Chatbot-style Clean Message Stream */}
       <div
+        onScroll={() => {
+          if (openMenu) setOpenMenu(null);
+        }}
         style={{
           flex: 1,
           minHeight: 0,
@@ -591,6 +695,7 @@ export default function WorkflowRunChatPanel({
             const isExpanded = !!expandedNodes[task.id];
             const docItems = extractDocItems(resultVal, stepsList, task.type === 'output');
             const latestStep = stepsList.length > 0 ? stepsList[stepsList.length - 1] : null;
+            const batchProgress = parseForEachProgress(stepsList);
 
             return (
               <div
@@ -616,20 +721,37 @@ export default function WorkflowRunChatPanel({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                    <div
+                    <button
+                      type="button"
+                      onClick={(e) => handleOpenNodeMenu(e, task.id)}
+                      title="Tùy chọn node (Chạy lại / Chi tiết)"
+                      aria-label={`Tùy chọn cho ${task.label}`}
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu?.nodeId === task.id}
+                      data-testid={`node-icon-menu-trigger-${task.id}`}
                       style={{
-                        width: '26px',
-                        height: '26px',
+                        width: '28px',
+                        height: '28px',
                         borderRadius: '50%',
-                        background: 'rgba(99, 102, 241, 0.08)',
+                        border:
+                          openMenu?.nodeId === task.id
+                            ? '1.5px solid #6366f1'
+                            : '1px solid rgba(99, 102, 241, 0.22)',
+                        background:
+                          openMenu?.nodeId === task.id
+                            ? 'rgba(99, 102, 241, 0.16)'
+                            : 'rgba(99, 102, 241, 0.08)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         flexShrink: 0,
+                        cursor: 'pointer',
+                        padding: 0,
+                        transition: 'border-color 0.15s ease, background 0.15s ease, transform 0.1s ease',
                       }}
                     >
                       {getNodeTypeIcon(task.type || 'agent')}
-                    </div>
+                    </button>
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary, #0f172a)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {task.label}
@@ -678,6 +800,34 @@ export default function WorkflowRunChatPanel({
                 </div>
 
                 {/* Expanded Content (Clean Chatbot Markdown + Icon-only file view buttons) */}
+                {batchProgress && (
+                  <div
+                    data-testid={`foreach-progress-${task.id}`}
+                    style={{ paddingLeft: '36px', display: 'flex', flexDirection: 'column', gap: '3px' }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.7rem', color: 'var(--text-secondary, #64748b)' }}>
+                      <span>
+                        {batchProgress.done}/{batchProgress.total} mục
+                        {batchProgress.error > 0 ? ` · ${batchProgress.error} lỗi` : ''}
+                        {batchProgress.running > 0 ? ` · ${batchProgress.running} đang chạy` : ''}
+                      </span>
+                      <span style={{ fontWeight: 700, color: batchProgress.error > 0 ? '#dc2626' : '#2563eb' }}>
+                        {batchProgress.pct}%
+                      </span>
+                    </div>
+                    <div style={{ width: '100%', height: '5px', borderRadius: '999px', background: '#e2e8f0', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${batchProgress.pct}%`,
+                          height: '100%',
+                          borderRadius: '999px',
+                          background: batchProgress.error > 0 ? '#f59e0b' : st === 'done' ? '#16a34a' : '#3b82f6',
+                          transition: 'width 0.25s ease',
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
                 {isExpanded && (
                   <div style={{ paddingLeft: '34px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {/* Markdown Output */}
@@ -871,6 +1021,139 @@ export default function WorkflowRunChatPanel({
           })
         )}
       </div>
+
+      {/* Node Icon Action Dropdown Menu */}
+      {openMenu && menuTask && (
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={`Tùy chọn cho ${menuTask.label}`}
+          onKeyDown={handleMenuKeyDown}
+          style={{
+            position: 'fixed',
+            top: `${openMenu.top}px`,
+            left: `${openMenu.left}px`,
+            width: '240px',
+            background: 'var(--panel-bg, #ffffff)',
+            border: '1px solid var(--border-color, #cbd5e1)',
+            borderRadius: '10px',
+            boxShadow: '0 14px 36px rgba(15, 23, 42, 0.18)',
+            zIndex: 95,
+            padding: '5px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px',
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            disabled={!menuRerunCheck.allowed}
+            aria-disabled={!menuRerunCheck.allowed}
+            title={
+              menuRerunCheck.reason ||
+              'Chạy lại từ đầu node này (không tiếp tục phần việc đã làm trước đó của node)'
+            }
+            onClick={() => {
+              if (!menuRerunCheck.allowed) return;
+              const targetId = menuTask.id;
+              setOpenMenu(null);
+              onRetryFromNode?.(targetId);
+            }}
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              padding: '8px 10px',
+              borderRadius: '7px',
+              border: 'none',
+              background: 'transparent',
+              color: menuRerunCheck.allowed ? 'var(--text-primary, #0f172a)' : 'var(--text-secondary, #94a3b8)',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: menuRerunCheck.allowed ? 'pointer' : 'not-allowed',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+              opacity: menuRerunCheck.allowed ? 1 : 0.65,
+            }}
+            onMouseEnter={(e) => {
+              if (menuRerunCheck.allowed) {
+                e.currentTarget.style.background = 'rgba(99, 102, 241, 0.08)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <RotateCcw size={14} color={menuRerunCheck.allowed ? '#4f46e5' : '#94a3b8'} />
+              <span>Chạy lại</span>
+            </span>
+            {menuRerunCheck.allowed ? (
+              <span style={{ fontSize: '0.68rem', fontWeight: 500, color: 'var(--text-secondary, #64748b)', paddingLeft: '22px', lineHeight: 1.3 }}>
+                Chạy lại từ đầu node này
+              </span>
+            ) : (
+              menuRerunCheck.reason && (
+                <span style={{ fontSize: '0.68rem', fontWeight: 500, color: '#dc2626', paddingLeft: '22px', lineHeight: 1.3 }}>
+                  {menuRerunCheck.reason}
+                </span>
+              )
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              const targetId = menuTask.id;
+              setOpenMenu(null);
+              setDetailNodeId(targetId);
+            }}
+            style={{
+              width: '100%',
+              textAlign: 'left',
+              padding: '8px 10px',
+              borderRadius: '7px',
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--text-primary, #0f172a)',
+              fontSize: '0.82rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'rgba(14, 165, 233, 0.08)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'transparent';
+            }}
+          >
+            <FileText size={14} color="#0284c7" />
+            <span>Chi tiết</span>
+          </button>
+        </div>
+      )}
+
+      {/* Node Execution Detail Modal */}
+      <WorkflowNodeDetailModal
+        isOpen={!!detailTask}
+        task={detailTask}
+        status={detailStatus}
+        durationMs={detailMeta?.duration_ms}
+        result={detailResult}
+        steps={detailSteps}
+        docItems={detailDocs}
+        nodeIcon={detailTask ? getNodeTypeIcon(detailTask.type || 'agent') : null}
+        rerunEligibility={detailRerunCheck}
+        onRetryFromNode={onRetryFromNode}
+        onPreviewFile={onPreviewFile}
+        onOpenDubbingPreview={onOpenDubbingPreview}
+        onClose={() => setDetailNodeId(null)}
+      />
     </div>
   );
 }

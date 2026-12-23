@@ -2733,9 +2733,19 @@ _LANG_TAG_RE = re.compile(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*')
 # Layout-aware PDF parsers, each run as its own fixed executable with the
 # fixed arguments of _parser_argv() and nothing else.
 PARSERS = {
-    "mineru": "mineru-kit",
+    "mineru-cloud": "mineru-cloud",
+    "gemini-ocr": "gemini-ocr",
+    "vision-ocr": "vision-ocr",
+    "mineru": "mineru",
     "marker": "marker_single",
     "docling": "docling",
+}
+_BUILTIN_OCR_PARSERS = {"vision-ocr", "gemini-ocr"}
+_CLOUD_PARSERS = {"mineru-cloud"}
+_PARSER_BIN_CANDIDATES = {
+    "mineru": ("mineru", "mineru-kit"),
+    "marker": ("marker_single",),
+    "docling": ("docling",),
 }
 PARSED_DIR = "parsed"
 
@@ -2957,9 +2967,195 @@ def store_request(temp_dir, request_path, request, read_from):
     _remove_own_file(request_path, read_from)
 
 
-def _parser_argv(parser, executable, pdf, parsed_dir):
+def _find_parser_executable(parser):
+    if parser in _BUILTIN_OCR_PARSERS or parser in _CLOUD_PARSERS:
+        return parser
+    for cand in _PARSER_BIN_CANDIDATES.get(parser, (PARSERS[parser],)):
+        exe = shutil.which(cand)
+        if exe:
+            return exe
+    return None
+
+
+def _read_shebang_python(executable):
+    """Return the Python interpreter from an executable's shebang if it exists, else sys.executable."""
+    try:
+        with open(executable, "rb") as f:
+            first_line = f.readline(256).decode("utf-8", errors="replace").strip()
+        if first_line.startswith("#!"):
+            parts = first_line[2:].strip().split()
+            if parts:
+                if os.path.basename(parts[0]) == "env" and len(parts) > 1:
+                    cand = shutil.which(parts[1])
+                    if cand:
+                        return cand
+                elif os.path.isfile(parts[0]) and "python" in os.path.basename(parts[0]).lower():
+                    return parts[0]
+    except OSError:
+        pass
+    return sys.executable
+
+
+def _suggest_working_parsers(env_map=None, exclude=()):
+    from ocr_pdf import (
+        load_ocr_env_map,
+        resolve_gemini_vision_configs,
+        resolve_mineru_cloud_config,
+        resolve_vision_ocr_configs,
+    )
+    env = env_map if env_map is not None else load_ocr_env_map()
+    suggestions = []
+    if "mineru-cloud" not in exclude and resolve_mineru_cloud_config(env).get("api_key"):
+        suggestions.append("mineru-cloud (MinerU Cloud API — đã có key trong .env)")
+    if "gemini-ocr" not in exclude and resolve_gemini_vision_configs(env):
+        suggestions.append("gemini-ocr (Gemini Vision OCR — đã có key trong .env)")
+    if "vision-ocr" not in exclude and resolve_vision_ocr_configs("vision-ocr", env_map=env):
+        suggestions.append("vision-ocr (Vision LLM OCR qua OCR_API_*/.env)")
+    if "auto" not in exclude and sys.platform == "darwin":
+        suggestions.append("auto (Apple Vision OCR miễn phí trên macOS)")
+    return suggestions
+
+
+def _probe_python_modules(interpreter, modules):
+    """Fast <1s import check in the target CLI's own Python interpreter."""
+    stmt = "; ".join(f"import {m}" for m in modules)
+    try:
+        res = subprocess.run(
+            [interpreter, "-c", stmt],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if res.returncode == 0:
+            return True, ""
+        err = (res.stderr or res.stdout or "").strip()
+        tail = err.splitlines()[-1] if err else f"exit {res.returncode}"
+        return False, tail
+    except Exception as exc:
+        return False, str(exc)
+
+
+def preflight_parser(parser, env_map=None, lang_hint=None, check_remote_auth=False):
+    """Validate parser dependencies/env config before starting conversion.
+
+    Returns (ok: bool, message: str).
+    """
+    from ocr_pdf import (
+        check_mineru_cloud_auth,
+        load_ocr_env_map,
+        resolve_gemini_vision_configs,
+        resolve_mineru_cloud_config,
+        resolve_vision_ocr_configs,
+    )
+    import platform
+
+    env = env_map if env_map is not None else load_ocr_env_map()
+
+    if parser == "mineru-cloud":
+        cfg = resolve_mineru_cloud_config(env, lang_hint=lang_hint)
+        if not cfg["api_key"]:
+            return False, (
+                "Preflight mineru-cloud thất bại: thiếu PDF_MINERU_CLOUD_API_KEY "
+                "(hoặc MINERU_CLOUD_API_KEY / MINERU_API_KEY) trong .env."
+            )
+        if not cfg["base_url"].startswith(("http://", "https://")):
+            return False, f"Preflight mineru-cloud thất bại: PDF_MINERU_CLOUD_BASE_URL không hợp lệ ({cfg['base_url']!r})."
+        if check_remote_auth:
+            auth_ok, auth_err = check_mineru_cloud_auth(cfg["api_key"], cfg["base_url"])
+            if not auth_ok:
+                alts = _suggest_working_parsers(env, exclude=("mineru-cloud",))
+                alt_str = (" Các lựa chọn chạy ngay được: " + "; ".join(alts) + ".") if alts else ""
+                return False, f"Preflight mineru-cloud thất bại: {auth_err}{alt_str}"
+        return True, f"mineru-cloud ready (url={cfg['base_url']}, model={cfg['model_version']}, lang={cfg['language']})"
+
+    if parser == "gemini-ocr":
+        cfgs = resolve_gemini_vision_configs(env)
+        if not cfgs:
+            return False, (
+                "Preflight gemini-ocr thất bại: chưa cấu hình Gemini Vision trong .env "
+                "(cần GEMINI_API_KEY hoặc FALLBACK_1_PROVIDER=Gemini + key, tùy chọn GEMINI_OCR_MODEL / GEMINI_OCR_BASE_URL)."
+            )
+        if not shutil.which("pdftoppm"):
+            return False, "Preflight gemini-ocr thất bại: thiếu `pdftoppm` (poppler) để render trang PDF."
+        return True, f"gemini-ocr ready (model={cfgs[0]['model']}, url={cfgs[0]['base_url']})"
+
+    if parser == "vision-ocr":
+        cfgs = resolve_vision_ocr_configs("vision-ocr", env_map=env)
+        if not cfgs:
+            return False, (
+                "Preflight vision-ocr thất bại: chưa tìm thấy cấu hình Vision API trong .env "
+                "(OCR_API_KEY/OCR_API_MODEL/OCR_API_URL hoặc GEMINI_API_KEY/LLM_*)."
+            )
+        if not shutil.which("pdftoppm"):
+            return False, "Preflight vision-ocr thất bại: thiếu `pdftoppm` (poppler) để render trang PDF."
+        return True, f"vision-ocr ready (model={cfgs[0]['model']}, url={cfgs[0]['base_url']})"
+
+    exe = _find_parser_executable(parser)
+    alts = _suggest_working_parsers(env)
+    alt_str = (" Các lựa chọn thay thế sẵn sàng: " + "; ".join(alts) + ".") if alts else ""
+
     if parser == "mineru":
-        return [executable, "parse", pdf, "-o", os.path.join(parsed_dir, "book.md")]
+        remote_url = (env.get("PDF_MINERU_BASE_URL") or "").strip().rstrip("/")
+        if remote_url:
+            if not exe:
+                return False, f"Preflight mineru thất bại: đã cấu hình PDF_MINERU_BASE_URL={remote_url} nhưng không tìm thấy lệnh `mineru`.{alt_str}"
+            if not remote_url.startswith(("http://", "https://")):
+                return False, f"Preflight mineru thất bại: PDF_MINERU_BASE_URL không hợp lệ ({remote_url!r})."
+            backend = (env.get("PDF_MINERU_BACKEND") or "").strip()
+            if not backend or not backend.endswith("-http-client"):
+                backend = "vlm-http-client"
+            return True, f"mineru remote HTTP ready (url={remote_url}, backend={backend})"
+
+    if not exe:
+        return False, f"Preflight {parser} thất bại: không tìm thấy lệnh `{PARSERS[parser]}` trong PATH.{alt_str}"
+
+    interp = _read_shebang_python(exe)
+    req_mods = {
+        "mineru": ("mineru", "torch"),
+        "marker": ("marker", "torch"),
+        "docling": ("docling",),
+    }.get(parser, ())
+
+    if req_mods:
+        ok, err_tail = _probe_python_modules(interp, req_mods)
+        if not ok:
+            arch_note = ""
+            if parser == "mineru" and sys.platform == "darwin" and platform.machine() == "x86_64" and "torch" in err_tail:
+                arch_note = (
+                    " Trên máy Mac Intel (x86_64), PyTorch chính thức dừng ở bản 2.2.2 trong khi "
+                    "mineru 2.7.x yêu cầu torch>=2.6.0 nên không thể chạy local trực tiếp."
+                )
+            return False, (
+                f"Preflight {parser} thất bại tại `{exe}` (Python: {interp}): {err_tail}.{arch_note}"
+                f"{' Để chạy từ xa, đặt PDF_MINERU_BASE_URL trong .env.' if parser == 'mineru' else ''}"
+                f"{alt_str}"
+            )
+
+    return True, f"{parser} local CLI ready ({exe})"
+
+
+def _mineru_remote_config(env_map=None):
+    from ocr_pdf import load_ocr_env_map
+    env = env_map if env_map is not None else load_ocr_env_map()
+    remote_url = (env.get("PDF_MINERU_BASE_URL") or "").strip().rstrip("/")
+    if not remote_url:
+        return None
+    backend = (env.get("PDF_MINERU_BACKEND") or "").strip()
+    if not backend or not backend.endswith("-http-client"):
+        backend = "vlm-http-client"
+    api_key = (env.get("PDF_MINERU_API_KEY") or "").strip()
+    return {"url": remote_url, "backend": backend, "api_key": api_key}
+
+
+def _parser_argv(parser, executable, pdf, parsed_dir, env_map=None):
+    if parser == "mineru":
+        exe_name = os.path.basename(executable).lower()
+        if "mineru-kit" in exe_name:
+            return [executable, "parse", pdf, "-o", os.path.join(parsed_dir, "book.md")]
+        remote = _mineru_remote_config(env_map) if env_map is not None else None
+        if remote:
+            return [executable, "-p", pdf, "-o", parsed_dir, "-b", remote["backend"], "-u", remote["url"]]
+        return [executable, "-p", pdf, "-o", parsed_dir]
     if parser == "marker":
         return [executable, pdf, "--output_dir", parsed_dir]
     return [executable, pdf, "--enrich-formula", "--output", parsed_dir]
@@ -2987,7 +3183,7 @@ def run_parser(parser, input_pdf, temp_dir):
     nor changed. On failure the directory is removed here. Exactly one
     Markdown file must come out, a regular file inside parsed/.
     """
-    executable = shutil.which(PARSERS[parser])
+    executable = _find_parser_executable(parser)
     if not executable:
         print(f"Error: {PARSERS[parser]} not found; install {parser} or set parser to null")
         return None, None
@@ -3011,11 +3207,19 @@ def run_parser(parser, input_pdf, temp_dir):
 
 
 def _parse(parser, executable, input_pdf, parsed):
-    argv = _parser_argv(parser, executable, input_pdf, parsed)
+    from ocr_pdf import load_ocr_env_map
+    env_map = load_ocr_env_map()
+    remote = _mineru_remote_config(env_map) if parser == "mineru" else None
+    argv = _parser_argv(parser, executable, input_pdf, parsed, env_map=env_map if remote else None)
+    run_env = os.environ.copy()
+    if remote:
+        run_env.setdefault("MINERU_DEVICE_MODE", "cpu")
+        if remote.get("api_key"):
+            run_env.setdefault("MINERU_API_KEY", remote["api_key"])
     print(f"Running {PARSERS[parser]}; this can take many minutes.")
     with tempfile.TemporaryFile() as log:
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log,
-                                stderr=subprocess.STDOUT, cwd=parsed)
+                                stderr=subprocess.STDOUT, cwd=parsed, env=run_env)
         if result.returncode != 0:
             print(f"Error: {PARSERS[parser]} exited with status {result.returncode}. End of its "
                   f"output:\n{_output_tail(log)}\n{_manual_parser_route(parser)}")
@@ -3026,6 +3230,11 @@ def _parse(parser, executable, input_pdf, parsed):
              for name in names if name.lower().endswith(MARKDOWN_EXTENSIONS)]
     usable = [p for p in found if not os.path.islink(p) and os.path.isfile(p)
               and _is_within(os.path.realpath(p), root)]
+    if len(usable) > 1 and parser == "mineru":
+        pdf_stem = os.path.splitext(os.path.basename(input_pdf))[0].lower()
+        stem_matches = [p for p in usable if os.path.splitext(os.path.basename(p))[0].lower() == pdf_stem]
+        if len(stem_matches) == 1:
+            return stem_matches[0]
     if len(found) != 1 or len(usable) != 1:
         listed = ', '.join(repr(os.path.relpath(p, parsed)) for p in sorted(found)) or 'none'
         print(f"Error: expected one Markdown file from {PARSERS[parser]} in {parsed}, found "
@@ -3104,16 +3313,37 @@ def main():
         print(f"Error: {flag} only cleans Calibre output; it does not apply to Markdown input "
               f"or parser output.")
         sys.exit(1)
-    if parser_name and not shutil.which(PARSERS[parser_name]) and not os.path.exists(
-            os.path.join(build_temp_dir(input_file, request["temp_root"]), "input.md")):
-        print(f"Error: {PARSERS[parser_name]} not found; install {parser_name} or set parser to null")
-        sys.exit(1)
+    input_md_candidate = os.path.join(build_temp_dir(input_file, request["temp_root"]), "input.md")
+    if parser_name and not os.path.exists(input_md_candidate):
+        preflight_ok, preflight_msg = preflight_parser(parser_name, lang_hint=args.ilang, check_remote_auth=True)
+        if not preflight_ok:
+            print(f"Error: {preflight_msg}")
+            sys.exit(1)
+        print(f"[Preflight] {preflight_msg}")
     # Only PDFs carry page numbers as text. EPUB page numbers are invisible
     # anchors and Calibre drops DOCX footers, so their digit lines are content.
     detect_page_numbers = args.detect_page_numbers or file_ext == '.pdf'
 
+    auto_ocr_scanned = False
+    if not is_markdown and not parser_name and file_ext == '.pdf' and not os.path.isfile(
+            os.path.join(build_temp_dir(input_file, request["temp_root"]), "input.md")):
+        try:
+            from ocr_pdf import is_scanned_pdf_via_pdftotext
+            if is_scanned_pdf_via_pdftotext(input_file) and sys.platform == "darwin":
+                auto_ocr_scanned = True
+        except Exception:
+            pass
+
     if is_markdown:
         print("=== Markdown Import (no Calibre) ===")
+    elif parser_name == "mineru-cloud":
+        print("=== PDF Import via MinerU Cloud API (mineru-cloud) ===")
+    elif parser_name == "gemini-ocr":
+        print("=== PDF OCR via Gemini Vision (gemini-ocr) ===")
+    elif parser_name == "vision-ocr":
+        print("=== PDF OCR via Vision LLM (vision-ocr) ===")
+    elif auto_ocr_scanned:
+        print("=== Scanned PDF Auto-OCR via macOS Apple Vision ===")
     elif parser_name:
         print(f"=== PDF Import via {PARSERS[parser_name]} ===")
     else:
@@ -3124,7 +3354,7 @@ def main():
         print(f"Temp root: {request['temp_root']}")
 
     calibre_path = None
-    if not is_markdown and not parser_name and not any(
+    if not is_markdown and not parser_name and not auto_ocr_scanned and not any(
             os.path.isfile(os.path.join(d, "input.html")) for d in (
                 build_temp_dir(input_file, request["temp_root"]),
                 legacy_temp_dir(input_file, request["temp_root"]))):
@@ -3163,6 +3393,76 @@ def main():
                 print("Skipping Markdown import - input.md already exists")
             elif not import_markdown_input(markdown_copy, input_md, temp_dir, original=input_file):
                 sys.exit(1)
+        elif parser_name in ("vision-ocr", "gemini-ocr"):
+            conversion_method = parser_name.replace("-", "_")
+            if os.path.exists(input_md):
+                print(f"Skipping {parser_name} - input.md already exists")
+                metadata = _config_metadata(temp_dir)
+            else:
+                from ocr_pdf import ocr_pdf_to_markdown
+                src_copy = copy_source(input_file, scratch, identity)
+                ocr_cache_dir = os.path.join(temp_dir, "_ocr_cache")
+                ocr_text = ocr_pdf_to_markdown(src_copy, engine=parser_name, cache_dir=ocr_cache_dir)
+                raw_ocr_md = os.path.join(scratch.path, f"{conversion_method}.md")
+                with open(raw_ocr_md, "w", encoding="utf-8") as _of:
+                    _of.write(ocr_text)
+                metadata = markdown_metadata(ocr_text)
+                if not metadata.get("title"):
+                    metadata["title"] = os.path.splitext(os.path.basename(input_file))[0].replace("_", " ").strip()
+                if not import_markdown_input(raw_ocr_md, input_md, temp_dir):
+                    sys.exit(1)
+                create_config_file(temp_dir, input_file, args.ilang, target_lang, metadata,
+                                   conversion_method=conversion_method, parser=parser_name)
+        elif parser_name == "mineru-cloud":
+            conversion_method = "mineru_cloud"
+            if os.path.exists(input_md):
+                print("Skipping MinerU Cloud - input.md already exists")
+                metadata = _config_metadata(temp_dir)
+            else:
+                from ocr_pdf import parse_pdf_with_mineru_cloud
+                src_copy = copy_source(input_file, scratch, identity)
+                parsed_path = os.path.join(temp_dir, PARSED_DIR)
+                try:
+                    parsed = OwnDir.make(parsed_path)
+                except FileExistsError:
+                    print(f"Error: {parsed_path} already exists; remove or rename it, then run again.")
+                    sys.exit(1)
+                try:
+                    cloud_md = parse_pdf_with_mineru_cloud(
+                        src_copy,
+                        parsed.path,
+                        lang_hint=args.ilang,
+                        cache_dir=os.path.join(temp_dir, "_mineru_cloud_cache"),
+                    )
+                    with open(str(cloud_md), "r", encoding="utf-8") as _mf:
+                        metadata = markdown_metadata(_mf.read())
+                    if not metadata.get("title"):
+                        metadata["title"] = os.path.splitext(os.path.basename(input_file))[0].replace("_", " ").strip()
+                    if not import_markdown_input(str(cloud_md), input_md, temp_dir):
+                        sys.exit(1)
+                finally:
+                    parsed.remove()
+                create_config_file(temp_dir, input_file, args.ilang, target_lang, metadata,
+                                   conversion_method=conversion_method, parser=parser_name)
+        elif auto_ocr_scanned:
+            conversion_method = "apple_vision_ocr"
+            if os.path.exists(input_md):
+                print("Skipping Auto-OCR - input.md already exists")
+                metadata = _config_metadata(temp_dir)
+            else:
+                from ocr_pdf import ocr_pdf_to_markdown
+                src_copy = copy_source(input_file, scratch, identity)
+                ocr_text = ocr_pdf_to_markdown(src_copy, engine="apple-vision")
+                raw_ocr_md = os.path.join(scratch.path, "apple_vision_ocr.md")
+                with open(raw_ocr_md, "w", encoding="utf-8") as _of:
+                    _of.write(ocr_text)
+                metadata = markdown_metadata(ocr_text)
+                if not metadata.get("title"):
+                    metadata["title"] = os.path.splitext(os.path.basename(input_file))[0].replace("_", " ").strip()
+                if not import_markdown_input(raw_ocr_md, input_md, temp_dir):
+                    sys.exit(1)
+                create_config_file(temp_dir, input_file, args.ilang, target_lang, metadata,
+                                   conversion_method=conversion_method, parser=None)
         elif parser_name:
             conversion_method = MARKDOWN_CONVERSION_METHOD
             if os.path.exists(input_md):
@@ -3237,6 +3537,35 @@ def main():
                                               strip_page_numbers=args.strip_page_numbers,
                                               detect_page_numbers=detect_page_numbers):
                 sys.exit(1)
+            if file_ext == ".pdf" and os.path.isfile(input_md):
+                try:
+                    from ocr_pdf import is_scanned_markdown, ocr_pdf_to_markdown
+                    with open(input_md, "r", encoding="utf-8", errors="replace") as _sf:
+                        _md_raw = _sf.read()
+                    if is_scanned_markdown(_md_raw) and sys.platform == "darwin":
+                        print("Detected image-only scanned PDF from Calibre output — running macOS Apple Vision Auto-OCR...")
+                        src_copy = copy_source(input_file, scratch, identity)
+                        ocr_text = ocr_pdf_to_markdown(src_copy, engine="apple-vision")
+                        raw_ocr_md = os.path.join(scratch.path, "apple_vision_ocr.md")
+                        with open(raw_ocr_md, "w", encoding="utf-8") as _of:
+                            _of.write(ocr_text)
+                        conversion_method = "apple_vision_ocr"
+                        if not import_markdown_input(raw_ocr_md, input_md, temp_dir):
+                            sys.exit(1)
+                except Exception as _ocr_exc:
+                    print(f"Warning: Auto-OCR fallback skipped ({_ocr_exc})")
+                try:
+                    from math_normalize import detect_calibre_math_degradation
+                    with open(input_md, "r", encoding="utf-8", errors="replace") as _mf:
+                        math_diag = detect_calibre_math_degradation(_mf.read())
+                    if math_diag.get("degraded"):
+                        print(
+                            f"Warning: Calibre HTMLZ flattened PDF math ({math_diag['unicode_math_chars']} Unicode math chars, "
+                            f"{math_diag['empty_matrix_brackets']} empty matrix brackets, {math_diag['latex_formulas']} LaTeX formulas). "
+                            "For math-heavy PDFs, prefer `--parser vision-ocr` / `mineru` / `marker` or pre-parsed Markdown input."
+                        )
+                except Exception:
+                    pass
 
         chunk_count = _do_split_and_manifest(temp_dir, input_md, args.chunk_size)
         if chunk_count == 0:

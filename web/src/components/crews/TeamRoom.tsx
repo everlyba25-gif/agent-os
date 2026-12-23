@@ -10,7 +10,7 @@ import {
   Cpu, MessageSquare, Pin, MoreHorizontal, MoreVertical, CheckCircle, Clock, Database,
   GitBranch, FolderGit2, BarChart3, ChevronRight, ChevronLeft, Menu, Loader2,
   Monitor, ArrowUp, Paperclip, CheckSquare, Eye, ExternalLink, Play, Mail, Globe,
-  BookOpen, Hash, Laptop
+  BookOpen, Hash, Laptop, Bell, SlidersHorizontal
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -19,6 +19,10 @@ import { AdaptiveWarRoomCanvas } from './AdaptiveWarRoomCanvas';
 import GoalSelector, { CrewGoal } from './GoalSelector';
 import CreateCrewModal from './CreateCrewModal';
 import EditCrewModal from './EditCrewModal';
+import ChatCardRenderer from '@/components/chat/cards/ChatCardRenderer';
+import type { ApprovalDecision, ChatCardPayload, RoutineDraftCardPayload } from '@/components/chat/cards/types';
+import NeedsYouSheet from './NeedsYouSheet';
+import BotInspectorDrawer from './BotInspectorDrawer';
 import TeamExecutionBoard from './TeamExecutionBoard';
 import { useAppModal } from '../AppModalProvider';
 
@@ -327,6 +331,10 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
 
   // Right Panel State (Panel 3: Canvas / Báo cáo & Files) - DEFAULT THU HẸP
   const [isRightPanelOpen, setIsRightPanelOpen] = useState<boolean>(false);
+  const [isNeedsYouOpen, setIsNeedsYouOpen] = useState<boolean>(false);
+  const [needsYouCount, setNeedsYouCount] = useState<number>(0);
+  const [isInspectorOpen, setIsInspectorOpen] = useState<boolean>(false);
+  const [openbotCards, setOpenbotCards] = useState<ChatCardPayload[]>([]);
   const [maximizedPanel, setMaximizedPanel] = useState<'none' | 'middle' | 'right'>('none');
   const [splitRatio, setSplitRatio] = useState<number>(58);
   const [canvasRefreshTrigger, setCanvasRefreshTrigger] = useState(0);
@@ -781,6 +789,78 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
     const text = (customPrompt || inputText).trim();
     if (!text || !activeCrewId || sending) return;
 
+    // ── OpenBot Chat-First Slash Commands ─────────────────────────────
+    if (text.toLowerCase().startsWith('/routine')) {
+      const sentence = text.replace(/^\/routine\s*/i, '').trim() || 'Every weekday at 9am send the team summary';
+      setInputText('');
+      try {
+        const res = await fetch(getApiUrl('/api/v1/cron/parse'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sentence }),
+        });
+        const data = await res.json();
+        if (data.outcome === 'ready' && data.draft) {
+          const card: RoutineDraftCardPayload = {
+            type: 'routine_draft',
+            title: data.draft.title || sentence.slice(0, 60),
+            what: data.draft.what || sentence,
+            starts: data.draft.starts || data.draft.cron_expression || '0 9 * * *',
+            does: data.draft.does === 'tell_only' ? 'tell_only' : 'act',
+            until: data.draft.until === 'when_met' ? 'when_met' : 'stopped',
+            status: 'draft',
+          };
+          setOpenbotCards(prev => [...prev, card]);
+        } else {
+          setOpenbotCards(prev => [...prev, {
+            type: 'ask_person',
+            questionId: `routine_err_${Date.now()}`,
+            botName: 'Routines',
+            question: data.detail || 'Chưa thể tạo routine từ câu này.',
+            context: `Outcome: ${data.outcome || 'refused'}`,
+            options: ['/routine Every weekday at 9am send summary'],
+          }]);
+        }
+      } catch {
+        setOpenbotCards(prev => [...prev, {
+          type: 'ask_person',
+          questionId: `routine_net_${Date.now()}`,
+          botName: 'Routines',
+          question: 'Không gọi được API /api/v1/cron/parse. Hãy kiểm tra backend đang chạy.',
+        }]);
+      }
+      return;
+    }
+
+    if (text.toLowerCase().startsWith('/approve-mode')) {
+      setInputText('');
+      try {
+        const snapRes = await fetch(getApiUrl(`/api/v1/approvals/policy?crew_id=${encodeURIComponent(activeCrewId)}`));
+        const snap = snapRes.ok ? await snapRes.json() : { mode: 'manual', ask_before: 'risky' };
+        const currentMode = snap.mode === 'auto' ? 'auto' : 'manual';
+        const nextMode = currentMode === 'manual' ? 'auto' : 'manual';
+        setOpenbotCards(prev => [...prev, {
+          type: 'bot_config_diff',
+          changeId: `cfg_mode_${Date.now()}_${nextMode}`,
+          title: `Đổi Approval Mode của ${activeCrew?.name || 'Crew'}`,
+          summary: nextMode === 'auto'
+            ? 'Bật Auto mode sẽ tự duyệt thao tác gửi/sửa thông thường sau safety check.'
+            : 'Chuyển về Manual mode sẽ luôn hỏi trước mọi hành động cần duyệt.',
+          loosensSafety: nextMode === 'auto',
+          rows: [{ field: 'Approval mode', before: currentMode, after: nextMode }],
+          status: 'pending',
+        }]);
+      } catch {
+        setOpenbotCards(prev => [...prev, {
+          type: 'ask_person',
+          questionId: `mode_net_${Date.now()}`,
+          botName: 'Approvals',
+          question: 'Không tải được policy hiện tại từ /api/v1/approvals/policy.',
+        }]);
+      }
+      return;
+    }
+
     setSending(true);
     setIsWaitingForBots(true);
     setElapsedSeconds(0);
@@ -1092,16 +1172,28 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
     );
   };
 
-  const handleResolveApproval = async (approvalId: string, decision: 'APPROVED' | 'REJECTED') => {
+  const handleResolveApproval = async (
+    approvalId: string,
+    decision: 'APPROVED' | 'REJECTED' | ApprovalDecision,
+    extra?: { botId?: string; actionType?: string }
+  ) => {
     if (!activeCrewId) return;
+    const isDeny = decision === 'REJECTED' || decision === 'deny';
+    const uiStatus = isDeny ? 'REJECTED' : 'APPROVED';
     try {
       const res = await fetch(getApiUrl(`/api/v1/crews/${activeCrewId}/approvals/${approvalId}/resolve`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decision, reviewer_id: 'human_operator' })
+        body: JSON.stringify({
+          decision,
+          reviewer_id: 'human_operator',
+          session_id: activeGoalId || activeCrewId,
+          bot_id: extra?.botId,
+          action_type: extra?.actionType,
+        })
       });
       if (res.ok) {
-        setApprovals(prev => prev.map(a => a.id === approvalId ? { ...a, status: decision } : a));
+        setApprovals(prev => prev.map(a => a.id === approvalId ? { ...a, status: uiStatus } : a));
         fetchTasks();
       }
     } catch (err) {
@@ -2876,14 +2968,14 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                 <button
                                   type="button"
-                                  onClick={() => handleResolveApproval(app.id, 'APPROVED')}
+                                  onClick={() => handleResolveApproval(app.id, 'allow_once', { botId: app.requesting_agent_id, actionType: app.action_type })}
                                   style={{
-                                    padding: '7px 22px',
+                                    padding: '7px 14px',
                                     borderRadius: '8px',
                                     border: 'none',
                                     background: '#0f172a',
                                     color: '#ffffff',
-                                    fontSize: '0.86rem',
+                                    fontSize: '0.82rem',
                                     fontWeight: 600,
                                     cursor: 'pointer',
                                     transition: 'all 0.15s ease'
@@ -2891,19 +2983,55 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
                                   onMouseEnter={(e) => e.currentTarget.style.background = '#1e293b'}
                                   onMouseLeave={(e) => e.currentTarget.style.background = '#0f172a'}
                                 >
-                                  Allow
+                                  Allow once
                                 </button>
 
                                 <button
                                   type="button"
-                                  onClick={() => handleResolveApproval(app.id, 'REJECTED')}
+                                  onClick={() => handleResolveApproval(app.id, 'allow_conversation', { botId: app.requesting_agent_id, actionType: app.action_type })}
                                   style={{
-                                    padding: '7px 22px',
+                                    padding: '7px 12px',
+                                    borderRadius: '8px',
+                                    border: '1px solid #cbd5e1',
+                                    background: '#f8fafc',
+                                    color: '#0f172a',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                >
+                                  Allow for conversation
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleResolveApproval(app.id, 'always_allow_bot', { botId: app.requesting_agent_id, actionType: app.action_type })}
+                                  style={{
+                                    padding: '7px 12px',
+                                    borderRadius: '8px',
+                                    border: '1px solid #cbd5e1',
+                                    background: '#f8fafc',
+                                    color: '#0f172a',
+                                    fontSize: '0.8rem',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    transition: 'all 0.15s ease'
+                                  }}
+                                >
+                                  Always allow Bot
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleResolveApproval(app.id, 'deny', { botId: app.requesting_agent_id, actionType: app.action_type })}
+                                  style={{
+                                    padding: '7px 14px',
                                     borderRadius: '8px',
                                     border: '1px solid #e2e8f0',
                                     background: '#ffffff',
-                                    color: '#0f172a',
-                                    fontSize: '0.86rem',
+                                    color: '#dc2626',
+                                    fontSize: '0.82rem',
                                     fontWeight: 600,
                                     cursor: 'pointer',
                                     transition: 'all 0.15s ease'
@@ -3091,10 +3219,104 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
 
             {/* Bottom Input Bar: Nhập mục tiêu (Hình 3) */}
             <div style={{
-              padding: '12px 28px 20px',
+              padding: '10px 28px 18px',
               background: '#ffffff',
               flexShrink: 0
             }}>
+              {/* Live OpenBot Control Cards rendered inline above the composer */}
+              {openbotCards.length > 0 && (
+                <div style={{ maxWidth: '820px', margin: '0 auto 10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {openbotCards.map((card, idx) => (
+                    <ChatCardRenderer
+                      key={idx}
+                      card={card}
+                      onAnswerQuestion={(_qid, ans) => {
+                        setOpenbotCards(prev => prev.filter((_, i) => i !== idx));
+                        if (ans.startsWith('/')) setInputText(ans);
+                      }}
+                      onApplyConfigDiff={async (changeId) => {
+                        const targetMode = changeId.endsWith('_auto') ? 'auto' : 'manual';
+                        const res = await fetch(getApiUrl('/api/v1/approvals/policy'), {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ scope: 'crew', scope_id: activeCrewId, mode: targetMode, ask_before: 'risky' }),
+                        });
+                        if (res.ok) {
+                          setOpenbotCards(prev => prev.map((c, i) => i === idx && c.type === 'bot_config_diff' ? { ...c, status: 'applied' } : c));
+                        }
+                      }}
+                      onCancelConfigDiff={() => {
+                        setOpenbotCards(prev => prev.map((c, i) => i === idx && c.type === 'bot_config_diff' ? { ...c, status: 'cancelled' } : c));
+                      }}
+                      onTestRoutine={(c) => {
+                        setOpenbotCards(prev => prev.map((item, i) => i === idx && item.type === 'routine_draft'
+                          ? { ...item, simulatedPreview: `Simulated OK: "${c.title}" (${c.starts}) — không gửi dữ liệu thật.` }
+                          : item
+                        ));
+                      }}
+                      onEnableRoutine={async (c) => {
+                        const res = await fetch(getApiUrl('/api/v1/cron'), {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ title: c.title, description: c.what, cron_expression: '0 9 * * 1-5' }),
+                        });
+                        if (res.ok) {
+                          setOpenbotCards(prev => prev.map((item, i) => i === idx && item.type === 'routine_draft' ? { ...item, status: 'enabled' } : item));
+                        }
+                      }}
+                      onUndoRoutine={() => {
+                        setOpenbotCards(prev => prev.filter((_, i) => i !== idx));
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* OpenBot Chat-First Quick Bar */}
+              <div style={{ maxWidth: '820px', margin: '0 auto 8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsNeedsYouOpen(true)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '999px', border: '1px solid #e2e8f0', background: needsYouCount > 0 ? 'rgba(245,158,11,0.14)' : '#f8fafc', color: needsYouCount > 0 ? '#b45309' : '#334155', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  <Bell size={12} />
+                  Needs you{needsYouCount > 0 ? ` (${needsYouCount})` : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsInspectorOpen(true)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '999px', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#334155', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  <SlidersHorizontal size={12} />
+                  Inspector (8 nguyên lý)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCanvasActiveTabId('computer');
+                    setIsRightPanelOpen(true);
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 10px', borderRadius: '999px', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#059669', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  <Monitor size={12} />
+                  Computer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInputText('/routine Every weekday at 9am send team summary')}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '999px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#4f46e5', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'monospace' }}
+                >
+                  /routine
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handleSendPrompt('/approve-mode'); }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '999px', border: '1px solid #e2e8f0', background: '#ffffff', color: '#4f46e5', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'monospace' }}
+                >
+                  /approve-mode
+                </button>
+              </div>
+
               <form
                 onSubmit={e => {
                   e.preventDefault();
@@ -3239,6 +3461,47 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
               }}
             >
               <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsNeedsYouOpen(true)}
+              title="Needs you — approvals, câu hỏi và phát hiện từ Chief of Staff"
+              style={{
+                position: 'relative',
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                border: '1px solid #e2e8f0',
+                background: needsYouCount > 0 ? 'rgba(245, 158, 11, 0.14)' : '#ffffff',
+                color: needsYouCount > 0 ? '#b45309' : '#475569',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                fontSize: '0.7rem',
+                fontWeight: 700,
+              }}
+            >
+              {needsYouCount > 0 ? needsYouCount : <Bell size={15} />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsInspectorOpen(true)}
+              title="Inspector (8 nguyên lý: Conversations, Routines, Memory, Skills, Apps, Computer, Approvals, Activity)"
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                border: '1px solid #e2e8f0',
+                background: '#ffffff',
+                color: '#475569',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <SlidersHorizontal size={15} />
             </button>
 
             <button
@@ -3477,6 +3740,33 @@ export default function TeamRoom({ onBack, initialView = 'room' }: TeamRoomProps
         onCrewCreated={newCrew => {
           setCrews(prev => [...prev, newCrew]);
           handleSelectCrew(newCrew.id);
+        }}
+      />
+
+      {/* SLIDE-OVER: Chief of Staff "Needs you" Inbox */}
+      <NeedsYouSheet
+        open={isNeedsYouOpen}
+        onClose={() => setIsNeedsYouOpen(false)}
+        crewId={activeCrewId || undefined}
+        onCountChange={setNeedsYouCount}
+        onOpenItem={(item) => {
+          if (item.kind === 'approval' || item.kind === 'question') {
+            setIsRightPanelOpen(false);
+          } else {
+            setIsRightPanelOpen(true);
+          }
+        }}
+      />
+
+      {/* SLIDE-OVER: Bot / Crew 8-Primitives Inspector */}
+      <BotInspectorDrawer
+        open={isInspectorOpen}
+        onClose={() => setIsInspectorOpen(false)}
+        crewId={activeCrewId}
+        crewName={activeCrew?.name}
+        onOpenComputerTab={() => {
+          setCanvasActiveTabId('computer');
+          setIsRightPanelOpen(true);
         }}
       />
 

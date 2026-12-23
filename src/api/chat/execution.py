@@ -269,9 +269,9 @@ async def execute_default_orchestrator(
     category = intent_result.category
     logger.info(f"[DefaultOrchestrator] Intent classified as '{category.value}' (confidence={intent_result.confidence})")
 
-    # Fast-Path: Direct Delegation for Multi-Step Team Goals (Tầng 1 & Tầng 2)
-    # Trực tiếp phân rã mục tiêu và khởi chạy đội ngũ tự trị trong < 1s, loại bỏ hoàn toàn việc chờ đợi LLM tự viết file
-    if category == IntentCategory.DELEGATE_TEAM and intent_result.confidence >= 0.35:
+    # Fast-Path: Direct Delegation only for high-confidence / explicit Team Goals (>= 0.80)
+    # Lower-confidence DELEGATE_TEAM falls through to the LLM with delegate_goal_to_team injected as a tool.
+    if category == IntentCategory.DELEGATE_TEAM and intent_result.confidence >= 0.80:
         target_crew = intent_result.target_entity or "crew_default"
         logger.info(f"[DefaultOrchestrator] Direct dispatching team goal to '{target_crew}' (confidence={intent_result.confidence})")
         from src.agents.collaboration.goal_delegator import delegate_team_goal

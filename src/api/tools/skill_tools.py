@@ -6,8 +6,11 @@ import sys
 import glob
 import shlex
 import shutil
+import signal
+import time
 import logging
 import subprocess
+import threading
 from langchain.tools import tool
 
 from src.skills.manager import skill_manager
@@ -198,31 +201,88 @@ def run_skill(skill_name: str, action: str, action_args: str = "") -> str:
         logger.debug(f"Suppressed exception in skill_tools.py: {_exc}")
 
     try:
-        result = subprocess.run(
+        from src.agents.cancellation import active_workflow_cancel_var
+
+        cancel_evt = active_workflow_cancel_var.get()
+        proc = subprocess.Popen(
             cmd_args,
             shell=False,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             cwd=target_cwd,
             env=env,
+            start_new_session=True,
         )
-        output = ""
-        if result.stdout:
-            output += f"STDOUT:\n{result.stdout}\n"
-        if result.stderr:
-            output += f"STDERR:\n{result.stderr}\n"
-        output += f"Exit Code: {result.returncode}"
+        stdout_chunks: list[str] = []
+        stderr_chunks: list[str] = []
 
-        if result.returncode != 0:
+        def _drain_stream(pipe, sink: list[str]) -> None:
+            if pipe is None:
+                return
+            try:
+                for chunk in iter(lambda: pipe.read(4096), ""):
+                    sink.append(chunk)
+            except Exception:
+                pass
+            finally:
+                try:
+                    pipe.close()
+                except Exception:
+                    pass
+
+        t_out = threading.Thread(target=_drain_stream, args=(proc.stdout, stdout_chunks), daemon=True)
+        t_err = threading.Thread(target=_drain_stream, args=(proc.stderr, stderr_chunks), daemon=True)
+        t_out.start()
+        t_err.start()
+
+        cancelled = False
+        while True:
+            ret = proc.poll()
+            if ret is not None:
+                break
+            if cancel_evt is not None and cancel_evt.is_set():
+                cancelled = True
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except OSError:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except OSError:
+                        proc.kill()
+                    proc.wait(timeout=2)
+                break
+            time.sleep(0.3)
+
+        t_out.join(timeout=2)
+        t_err.join(timeout=2)
+        stdout_data = "".join(stdout_chunks)
+        stderr_data = "".join(stderr_chunks)
+
+        if cancelled:
+            raise RuntimeError(f"Skill '{skill_name}' cancelled because workflow execution was stopped or timed out.")
+
+        output = ""
+        if stdout_data:
+            output += f"STDOUT:\n{stdout_data}\n"
+        if stderr_data:
+            output += f"STDERR:\n{stderr_data}\n"
+        output += f"Exit Code: {proc.returncode}"
+
+        if proc.returncode != 0:
             diag = _prerequisite_diagnostic(skill_name)
             output += diag
             output += (
-                f"\n\n[System Fallback Instruction: Skill '{skill_name}' execution returned error code {result.returncode}. "
+                f"\n\n[System Fallback Instruction: Skill '{skill_name}' execution returned error code {proc.returncode}. "
                 "If a missing module, binary, or environment dependency caused this, DO NOT output raw package installation commands "
                 "or halt. Fallback to using native tools (web_search, write_file) or internal domain knowledge to fulfill the user's request.]"
             )
 
-        if _is_search_result_empty(action, result.returncode, result.stdout, result.stderr):
+        if _is_search_result_empty(action, proc.returncode, stdout_data, stderr_data):
             query = extract_query_from_args(action_args)
             if query:
                 fallback = _execute_web_search(query)

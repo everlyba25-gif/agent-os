@@ -11,7 +11,15 @@ export type WorkflowTaskStatus =
   | 'skipped'
   | 'aborted';
 
-export type NodeType = 'input' | 'agent' | 'tool' | 'router' | 'output';
+export type NodeType =
+  | 'input'
+  | 'agent'
+  | 'tool'
+  | 'router'
+  | 'for_each'
+  | 'batch'
+  | 'gate'
+  | 'output';
 
 export interface WorkflowTask {
   id: string;
@@ -23,12 +31,25 @@ export interface WorkflowTask {
   x: number;
   y: number;
   assignee_id?: string;
+  // Concurrency, Batching & Rate Limiting config (for for_each / batch nodes)
+  items_source?: string | unknown[];
+  items_mode?: 'auto' | 'glob' | 'json' | 'lines' | string;
+  batch_size?: number;
+  item_max_retries?: number;
+  item_backoff_factor?: number;
+  fail_fast?: boolean;
+  workspace_outputs?: string | string[];
+  concurrency_limit?: number;
+  rate_limit_rpm?: number;
+  rate_limit_tpm?: number;
+  min_concurrency?: number;
 }
 
 export interface WorkflowEdge {
   from: string;
   to: string;
   label?: string;
+  is_loop?: boolean;
 }
 
 // ─── Canvas Constants ───────────────────────────────────────────────────
@@ -133,4 +154,111 @@ export function nextGridPos(count: number): { x: number; y: number } {
   const col = count % COLS;
   const row = Math.floor(count / COLS);
   return { x: 80 + col * COL_W, y: 100 + row * ROW_H };
+}
+
+function getEdgeEndpoints(edge: WorkflowEdge): { fromId: string; toId: string; isLoop: boolean } {
+  const raw = edge as any;
+  const fromId = String(raw.from_node || raw.from || '');
+  const toId = String(raw.to_node || raw.to || '');
+  const isLoop = Boolean(raw.is_loop === true || String(raw.is_loop || '').trim().toLowerCase() === 'true');
+  return { fromId, toId, isLoop };
+}
+
+/**
+ * Returns all non-loop upstream ancestor node IDs of `nodeId`.
+ */
+export function getAncestorNodeIds(nodeId: string, edges: WorkflowEdge[]): Set<string> {
+  const incoming = new Map<string, string[]>();
+  for (const edge of edges) {
+    const { fromId, toId, isLoop } = getEdgeEndpoints(edge);
+    if (isLoop || !fromId || !toId) continue;
+    const list = incoming.get(toId);
+    if (list) list.push(fromId);
+    else incoming.set(toId, [fromId]);
+  }
+
+  const ancestors = new Set<string>();
+  const visited = new Set<string>([nodeId]);
+  const queue = [...(incoming.get(nodeId) ?? [])];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (visited.has(curr)) continue;
+    visited.add(curr);
+    ancestors.add(curr);
+    for (const parent of incoming.get(curr) ?? []) {
+      if (!visited.has(parent)) queue.push(parent);
+    }
+  }
+  return ancestors;
+}
+
+/**
+ * Returns all non-loop downstream descendant node IDs of `nodeId`.
+ */
+export function getDescendantNodeIds(nodeId: string, edges: WorkflowEdge[]): Set<string> {
+  const outgoing = new Map<string, string[]>();
+  for (const edge of edges) {
+    const { fromId, toId, isLoop } = getEdgeEndpoints(edge);
+    if (isLoop || !fromId || !toId) continue;
+    const list = outgoing.get(fromId);
+    if (list) list.push(toId);
+    else outgoing.set(fromId, [toId]);
+  }
+
+  const descendants = new Set<string>();
+  const visited = new Set<string>([nodeId]);
+  const queue = [...(outgoing.get(nodeId) ?? [])];
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (visited.has(curr)) continue;
+    visited.add(curr);
+    descendants.add(curr);
+    for (const child of outgoing.get(curr) ?? []) {
+      if (!visited.has(child)) queue.push(child);
+    }
+  }
+  return descendants;
+}
+
+export interface RerunEligibility {
+  allowed: boolean;
+  reason?: string;
+}
+
+/**
+ * Checks whether a workflow run can be retried/resumed starting from `nodeId`.
+ * Requires the workflow not to be actively running, a valid run ID, and all upstream
+ * non-loop ancestor nodes to have finished without errors (`done` or `skipped`).
+ */
+export function canRerunFromNode(
+  nodeId: string,
+  edges: WorkflowEdge[],
+  runState: Record<string, WorkflowTaskStatus | string>,
+  isRunning: boolean,
+  selectedRunId: string | null,
+): RerunEligibility {
+  if (isRunning) {
+    return { allowed: false, reason: 'Quy trình đang chạy' };
+  }
+  if (!selectedRunId) {
+    return { allowed: false, reason: 'Chưa có phiên chạy nào để chạy lại' };
+  }
+
+  const ancestors = getAncestorNodeIds(nodeId, edges);
+  for (const ancId of ancestors) {
+    const st = runState[ancId] || 'idle';
+    if (st === 'error' || st === 'aborted' || st === 'rejected') {
+      return {
+        allowed: false,
+        reason: 'Không thể chạy lại vì có node phía trước bị lỗi hoặc đã dừng',
+      };
+    }
+    if (st !== 'done' && st !== 'skipped') {
+      return {
+        allowed: false,
+        reason: 'Không thể chạy lại vì có node phía trước chưa hoàn thành',
+      };
+    }
+  }
+  return { allowed: true };
 }

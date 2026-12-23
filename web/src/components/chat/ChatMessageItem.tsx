@@ -37,7 +37,7 @@ export interface ChatMessageItemProps {
   onOpenWarRoom?: (goalId: string) => void;
 }
 
-const FILE_EXT_PATTERN = '(?:ya?ml|sh|json|md|txt|py|env|conf|sql|tsx?|jsx?|html|css|example|patch|diff|toml|ini)';
+const FILE_EXT_PATTERN = '(?:ya?ml|sh|json|md|txt|py|env|conf|sql|tsx?|jsx?|html?|svg|css|example|patch|diff|toml|ini)';
 const FILE_EXT_REGEX = new RegExp(`\\.(${FILE_EXT_PATTERN})$`, 'i');
 const FILE_IN_TEXT_REGEX = new RegExp(`([a-zA-Z0-9_\\-\\.]+\\.${FILE_EXT_PATTERN})\\b`, 'i');
 

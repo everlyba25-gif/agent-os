@@ -1,5 +1,4 @@
 import pytest
-from fastapi.testclient import TestClient
 from src.main import app
 from src.memory.db import memory_db
 from src.agents.employee_manager import employee_manager
@@ -9,8 +8,6 @@ from src.agents.bot_templates.archetypes import (
     get_all_archetypes,
 )
 from src.agents.bot_templates.registry import bot_template_registry
-
-client = TestClient(app)
 
 def test_archetypes_registry_definitions():
     """Verify all 5 canonical archetypes are registered with valid templates."""
@@ -50,7 +47,7 @@ def test_get_single_archetype():
     assert get_archetype("non_existent_archetype") is None
 
 
-def test_api_get_archetypes():
+def test_api_get_archetypes(client):
     """Verify GET /api/v1/employees/archetypes returns 5 squads."""
     response = client.get("/api/v1/employees/archetypes")
     assert response.status_code == 200
@@ -65,7 +62,7 @@ def test_api_get_archetypes():
     assert "solo" in arch_map
 
 
-def test_api_instantiate_squad_and_idempotency():
+def test_api_instantiate_squad_and_idempotency(client):
     """Verify batch instantiation recruits all bots and subsequent call skips existing."""
     # Clean up any pre-existing test bots from tech_startup squad
     for bot_id in ["product_manager_prd", "senior_developer", "qa_security_reviewer", "uiux_spec_designer", "gtm_loop_closer"]:
@@ -91,7 +88,7 @@ def test_api_instantiate_squad_and_idempotency():
     assert data2["skipped_count"] == 5
 
 
-def test_api_instantiate_sme_hierarchy():
+def test_api_instantiate_sme_hierarchy(client):
     """Verify SME squad sets up reporting lines to chief_of_staff_orchestrator."""
     resp = client.post("/api/v1/employees/archetypes/sme/instantiate-squad")
     assert resp.status_code == 200
@@ -109,7 +106,7 @@ def test_api_instantiate_sme_hierarchy():
         assert hr_emp.get("reports_to") == cos_emp["id"]
 
 
-def test_api_instantiate_invalid_archetype():
+def test_api_instantiate_invalid_archetype(client):
     """Verify 404 on invalid archetype ID."""
     resp = client.post("/api/v1/employees/archetypes/invalid_xyz/instantiate-squad")
     assert resp.status_code == 404

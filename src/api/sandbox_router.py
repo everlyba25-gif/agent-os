@@ -83,7 +83,23 @@ async def list_sandbox_files(agent_id: str, subpath: Optional[str] = "") -> Dict
 
 @sandbox_router.post("/{agent_id}/exec")
 async def exec_sandbox_command(agent_id: str, payload: ExecuteCommandRequest) -> Dict[str, Any]:
-    """Executes a command inside the agent's sandbox (if not paused under takeover)."""
+    """
+    Executes a command inside the agent's sandbox.
+    Returns 409 Conflict immediately if a human operator currently holds takeover control
+    (bot actions are refused rather than queued while a person is driving).
+    """
+    sbox = memory_db.get_sandbox(agent_id)
+    if isinstance(sbox, dict):
+        status = str(sbox.get("status") or "").lower()
+        takeover_by = sbox.get("takeover_by") or sbox.get("human_operator")
+        if status in ("takeover", "paused_takeover", "human_control") or bool(sbox.get("is_takeover")):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Sandbox '{agent_id}' is currently under human control"
+                + (f" ({takeover_by})." if takeover_by else ".")
+                + " Release control before running Bot commands.",
+            )
+
     try:
         output = sandbox_manager.execute_command(
             agent_id=agent_id,
@@ -91,6 +107,8 @@ async def exec_sandbox_command(agent_id: str, payload: ExecuteCommandRequest) ->
             timeout=payload.timeout or 30
         )
         return {"output": output}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error executing command in sandbox for {agent_id}: {e}")
         raise InternalServiceError("Failed to execute sandbox command")

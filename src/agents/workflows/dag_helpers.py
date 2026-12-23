@@ -189,11 +189,13 @@ def restore_or_reset_dag_state(
 
     try:
         existing_rows = memory_db.get_workflow_results(crew_id, run_id=run_id)
+        done_or_skipped = set()
         for r in existing_rows:
             nid = r.get("node_id")
             st = r.get("status")
             res = r.get("result")
             if nid in node_status and st in ("done", "skipped"):
+                done_or_skipped.add(nid)
                 node_status[nid] = st
                 if res is not None:
                     node_results[nid] = str(res)
@@ -213,6 +215,11 @@ def restore_or_reset_dag_state(
                 else:
                     for out in adj_out.get(nid, []):
                         edge_signals[(nid, out["to"])] = "RESULT"
+        # Prune stale checkpoint outputs for nodes that were reset to idle/non-terminal
+        for nid in list(node_status.keys()):
+            if nid not in done_or_skipped:
+                node_results.pop(nid, None)
+                state_container.set_node_output(nid, None)
         logger.info(
             f"[Harness] Resumed run {run_id}: pre-populated {sum(1 for s in node_status.values() if s in ('done', 'skipped'))} completed nodes"
         )

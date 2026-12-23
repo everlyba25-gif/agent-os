@@ -4,6 +4,7 @@ Delegates execution to modular components:
   - dag_scheduler.py: DAG orchestration, lifecycle, and HITL approvals
   - node_runner.py: Router branching, cycle detection, and for-each Sub-DAG fan-out
   - artifact_handoff.py: Artifact resolution and run workspace management
+  - concurrency.py: Rate limiting, adaptive concurrency, resource monitoring
 """
 
 from __future__ import annotations
@@ -13,6 +14,18 @@ from src.api.workflow_sse import workflow_broadcaster
 
 from .artifact_handoff import _resolve_and_read_artifacts, prepare_run_workspace
 from .context import build_upstream_context, resolve_task_placeholders, trim_context_text
+from .concurrency import (
+    AdaptiveConcurrencyController,
+    CallMetrics,
+    RateLimitConfig,
+    SyncConcurrencyLimiter,
+    SystemResourceMonitor,
+    TokenBucket,
+    create_controller_for_node,
+    get_global_resource_monitor,
+    start_global_resource_monitor,
+    stop_global_resource_monitor,
+)
 from .dag_scheduler import (
     _execute_dag_workflow,
     dispatch_workflow_layer,
@@ -74,4 +87,15 @@ __all__ = [
     "process_approval_decision",
     "resume_after_approval",
     "_execute_dag_workflow",
+    # Concurrency control
+    "RateLimitConfig",
+    "CallMetrics",
+    "TokenBucket",
+    "SystemResourceMonitor",
+    "AdaptiveConcurrencyController",
+    "SyncConcurrencyLimiter",
+    "create_controller_for_node",
+    "get_global_resource_monitor",
+    "start_global_resource_monitor",
+    "stop_global_resource_monitor",
 ]

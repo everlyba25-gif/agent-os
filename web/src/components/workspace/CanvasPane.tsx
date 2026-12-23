@@ -6,6 +6,7 @@ import CanvasToolbar from './CanvasToolbar';
 import CanvasReviewView from './CanvasReviewView';
 import CanvasDocumentView from './CanvasDocumentView';
 import CanvasWorkflowView from './CanvasWorkflowView';
+import { isHtmlOrSvgPath } from './HtmlPreviewFrame';
 
 export default function CanvasPane() {
   const {
@@ -23,6 +24,10 @@ export default function CanvasPane() {
     return null;
   }
 
+  const isHtmlArtifact =
+    mode === 'artifact' &&
+    (payload.artifactType === 'html' || isHtmlOrSvgPath(payload.artifactPath || payload.title));
+
   const badgeText =
     mode === 'review'
       ? 'Bản Nháp Trình Duyệt'
@@ -32,10 +37,22 @@ export default function CanvasPane() {
       ? 'Workflow Canvas'
       : mode === 'warroom'
       ? 'Team War Room'
+      : isHtmlArtifact
+      ? 'HTML Preview'
       : 'Artifact';
 
   const badgeColor =
-    mode === 'review' ? '#0969da' : mode === 'document' ? '#2ea043' : mode === 'workflow' ? '#6366f1' : mode === 'warroom' ? '#d97706' : '#8250df';
+    mode === 'review'
+      ? '#0969da'
+      : mode === 'document'
+      ? '#2ea043'
+      : mode === 'workflow'
+      ? '#6366f1'
+      : mode === 'warroom'
+      ? '#d97706'
+      : isHtmlArtifact
+      ? '#0284c7'
+      : '#8250df';
 
   return (
     <div

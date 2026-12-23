@@ -2,7 +2,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useAppModal } from './AppModalProvider';
-import { computeAutoLayout } from '../lib/workflow-utils';
+import {
+  canRerunFromNode,
+  computeAutoLayout,
+  getDescendantNodeIds,
+} from '../lib/workflow-utils';
 import type {
   WorkflowTaskStatus,
   WorkflowTask,
@@ -41,6 +45,7 @@ import {
   formatRunLabel,
   extractWorkflowVariables,
   mapNodeResultsArray,
+  parseForEachProgress,
   type WorkflowListItem,
   type WorkflowRunItem,
   type RunVarSchemaItem,
@@ -60,7 +65,7 @@ const filterNonChatRuns = (runs: any[]): WorkflowRunItem[] =>
 
 // ─── Component ──────────────────────────────────────────────────────────
 export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderProps = {}) {
-  const { showAlert, showConfirm, showPrompt } = useAppModal();
+  const { showAlert, showConfirm, showPrompt, confirmAsync } = useAppModal();
   const apiBase = getApiUrl('');
 
   const [viewMode, setViewMode] = useState<'gallery' | 'studio' | 'manager'>('gallery');
@@ -437,6 +442,146 @@ export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderP
     }
   }
 
+  function startPollingRun(
+    targetWfId: string,
+    targetRunId: string | undefined,
+    baseState: Record<string, WorkflowTaskStatus>,
+    openResultModalOnFinish: boolean = true
+  ) {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+
+    const interval = setInterval(async () => {
+      try {
+        const resultsUrl = targetRunId
+          ? `${apiBase}/api/workflows/${targetWfId}/results?run_id=${encodeURIComponent(targetRunId)}`
+          : `${apiBase}/api/workflows/${targetWfId}/results`;
+        const res = await fetch(resultsUrl);
+        const data = await res.json();
+        const resultsArray = data.results || [];
+
+        const mapped = mapNodeResultsArray(resultsArray, baseState);
+        setRunState(mapped.runState);
+        setNodeResults(mapped.nodeResults);
+        setNodeSteps(mapped.nodeSteps);
+        setNodeMeta((prev) => ({ ...prev, ...mapped.nodeMeta }));
+
+        const allNodesAccountedFor =
+          tasks.length > 0 &&
+          tasks.every((t) => {
+            const r = resultsArray.find((res: any) => res.node_id === t.id);
+            return r !== undefined && TERMINAL_STATUSES.has(r.status);
+          });
+
+        if (allNodesAccountedFor) {
+          clearInterval(interval);
+          pollIntervalRef.current = null;
+          activeRunIdRef.current = null;
+          setIsRunning(false);
+          if (openResultModalOnFinish) {
+            setShowResultModal(true);
+          }
+          if (targetRunId) {
+            setSelectedRunId(targetRunId);
+          }
+          fetchWorkflowRuns(targetWfId);
+        }
+      } catch (err) {
+        console.error('Polling error', err);
+      }
+    }, 2000);
+    pollIntervalRef.current = interval;
+  }
+
+  async function handleRetryFromNode(nodeId: string) {
+    if (!workflowId) return;
+    const check = canRerunFromNode(nodeId, edges, runState, isRunning, selectedRunId);
+    if (!check.allowed || !selectedRunId) {
+      showAlert('Không thể chạy lại', check.reason || 'Không thể chạy lại từ node này.');
+      return;
+    }
+
+    const targetTask = tasks.find((t) => t.id === nodeId);
+    const nodeLabel = targetTask?.label || nodeId;
+    const hasPriorWork =
+      ['done', 'error', 'aborted', 'skipped'].includes(runState[nodeId] || '') ||
+      Boolean(nodeResults[nodeId]) ||
+      (nodeSteps[nodeId]?.length ?? 0) > 0;
+
+    if (hasPriorWork) {
+      const confirmed = await confirmAsync(
+        `Chạy lại từ node "${nodeLabel}"?`,
+        'Lưu ý: "Chạy lại" sẽ chạy lại từ đầu của node này (không thể tiếp tục phần việc đã làm trước đó của node) cùng với các node phía sau.\nKết quả các node phía trước vẫn được giữ nguyên.',
+        {
+          variant: 'warning',
+          confirmText: 'Chạy lại từ đầu node',
+          cancelText: 'Hủy',
+        }
+      );
+      if (!confirmed) return;
+    }
+
+    try {
+      const payload: Record<string, any> = {
+        from_node_id: nodeId,
+        node_id: nodeId,
+      };
+      if (Object.keys(runVariables).length > 0) {
+        payload.variables = runVariables;
+      }
+
+      const res = await fetch(
+        `${apiBase}/api/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(selectedRunId)}/resume`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.detail || data?.message || `HTTP ${res.status}`;
+        showAlert('Không thể chạy lại từ node', errMsg);
+        return;
+      }
+
+      const descendants = getDescendantNodeIds(nodeId, edges);
+      const toReset = new Set<string>([nodeId, ...descendants]);
+      const nextBaseState: Record<string, WorkflowTaskStatus> = Object.fromEntries(
+        tasks.map((t) => [t.id, toReset.has(t.id) ? 'idle' : runState[t.id] || 'idle'])
+      );
+
+      setIsRunning(true);
+      activeRunIdRef.current = selectedRunId;
+      setIsRunPanelOpen(true);
+      setRunState({ ...nextBaseState, [nodeId]: 'running' });
+      setNodeResults((prev) => {
+        const next = { ...prev };
+        toReset.forEach((id) => delete next[id]);
+        return next;
+      });
+      setNodeSteps((prev) => {
+        const next = { ...prev };
+        toReset.forEach((id) => delete next[id]);
+        return next;
+      });
+      setNodeMeta((prev) => {
+        const next = { ...prev };
+        toReset.forEach((id) => delete next[id]);
+        return next;
+      });
+      setWorkflowRuns((prev) =>
+        prev.map((r) => (r.run_id === selectedRunId ? { ...r, status: 'running' } : r))
+      );
+
+      startPollingRun(workflowId, selectedRunId, nextBaseState, false);
+    } catch (e: any) {
+      showAlert('Lỗi kết nối', e?.message || 'Không thể gửi yêu cầu chạy lại node.');
+    }
+  }
+
   async function executeRun(variables: Record<string, string>) {
     if (pollIntervalRef.current) {
       clearInterval(pollIntervalRef.current);
@@ -509,44 +654,7 @@ export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderP
       return;
     }
 
-    const interval = setInterval(async () => {
-      try {
-        const resultsUrl = activeRunId
-          ? `${apiBase}/api/workflows/${workflowId}/results?run_id=${activeRunId}`
-          : `${apiBase}/api/workflows/${workflowId}/results`;
-        const res = await fetch(resultsUrl);
-        const data = await res.json();
-        const resultsArray = data.results || [];
-
-        const mapped = mapNodeResultsArray(resultsArray, initialState);
-        setRunState(mapped.runState);
-        setNodeResults(mapped.nodeResults);
-        setNodeSteps(mapped.nodeSteps);
-        setNodeMeta((prev) => ({ ...prev, ...mapped.nodeMeta }));
-
-        const allNodesAccountedFor =
-          tasks.length > 0 &&
-          tasks.every((t) => {
-            const r = resultsArray.find((res: any) => res.node_id === t.id);
-            return r !== undefined && TERMINAL_STATUSES.has(r.status);
-          });
-
-        if (allNodesAccountedFor) {
-          clearInterval(interval);
-          pollIntervalRef.current = null;
-          activeRunIdRef.current = null;
-          setIsRunning(false);
-          setShowResultModal(true);
-          if (activeRunId) {
-            setSelectedRunId(activeRunId);
-          }
-          fetchWorkflowRuns(workflowId);
-        }
-      } catch (err) {
-        console.error('Polling error', err);
-      }
-    }, 2000);
-    pollIntervalRef.current = interval;
+    startPollingRun(workflowId, activeRunId, initialState, true);
   }
 
   async function handleRenameWorkflow(id: string, currentName: string) {
@@ -1106,6 +1214,7 @@ export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderP
                       const firstRunning = runningTasks[0];
                       const steps = nodeSteps[firstRunning.id] || [];
                       const lastStep = steps.length > 0 ? steps[steps.length - 1] : null;
+                      const batchProgress = parseForEachProgress(steps);
                       return (
                         <>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1114,12 +1223,27 @@ export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderP
                             </span>
                           </div>
                           <span style={{ fontSize: '0.76rem', color: '#4b5563', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {lastStep
-                              ? `Bước ${steps.length}: [${lastStep.tool || 'tool'}] ${String(lastStep.output || lastStep.input || '').slice(0, 110)}`
-                              : runningTasks
-                                  .map((t) => (t.type === 'tool' ? `[Công cụ ${t.toolName}]` : `[${(t.type || 'agent').toUpperCase()}]`) + (t.prompt ? ` ${t.prompt}` : ''))
-                                  .join(' | ')}
+                            {batchProgress
+                              ? `Tiến độ song song: ${batchProgress.done}/${batchProgress.total} mục (${batchProgress.pct}%)${batchProgress.error > 0 ? ` · ${batchProgress.error} lỗi` : ''}`
+                              : lastStep
+                                ? `Bước ${steps.length}: [${lastStep.tool || 'tool'}] ${String(lastStep.output || lastStep.input || '').slice(0, 110)}`
+                                : runningTasks
+                                    .map((t) => (t.type === 'tool' ? `[Công cụ ${t.toolName}]` : `[${(t.type || 'agent').toUpperCase()}]`) + (t.prompt ? ` ${t.prompt}` : ''))
+                                    .join(' | ')}
                           </span>
+                          {batchProgress && (
+                            <div style={{ width: '100%', height: '5px', borderRadius: '999px', background: '#e0e7ff', overflow: 'hidden', marginTop: '2px' }}>
+                              <div
+                                style={{
+                                  width: `${batchProgress.pct}%`,
+                                  height: '100%',
+                                  borderRadius: '999px',
+                                  background: batchProgress.error > 0 ? '#f59e0b' : '#4f46e5',
+                                  transition: 'width 0.25s ease',
+                                }}
+                              />
+                            </div>
+                          )}
                         </>
                       );
                     })() : (
@@ -1156,6 +1280,7 @@ export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderP
             onToggleOpen={setIsRunPanelOpen}
             workflowId={workflowId}
             tasks={tasks}
+            edges={edges}
             runState={runState}
             nodeResults={nodeResults}
             nodeSteps={nodeSteps}
@@ -1164,6 +1289,7 @@ export default function VisualWorkflowBuilder({ onBack }: VisualWorkflowBuilderP
             workflowRuns={workflowRuns}
             selectedRunId={selectedRunId}
             onSelectRun={handleSelectRun}
+            onRetryFromNode={handleRetryFromNode}
             onPreviewFile={(file) => setPreviewFile(file)}
             onOpenDubbingPreview={workflowId === 'video-dubbing-online' ? () => setShowPreviewModal(true) : undefined}
             apiBase={apiBase}

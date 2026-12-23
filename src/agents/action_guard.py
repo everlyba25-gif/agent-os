@@ -14,6 +14,11 @@ from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple, Set
 
 from src.agents.tool_result_guard import guard_tool_output
+from src.agents.grounding_check import (
+    LoopDetector,
+    check_pre_send_grounding,
+    check_unattended_continuation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -192,7 +197,49 @@ def verify_and_guard_agent_action(
             sanitized_output=output_text
         )
 
+    # 5. Unattended continuation check (optional kwargs)
     return ActionGuardReport(
         is_valid=True,
         sanitized_output=output_text
     )
+
+
+def verify_runtime_guardrails(
+    output_text: str,
+    steps: List[Any],
+    *,
+    initiator_kind: str = "person",
+    nudges_sent: int = 0,
+    sources: Optional[List[str]] = None,
+    check_outbound: bool = False,
+) -> ActionGuardReport:
+    """
+    Extended OpenBot-style guardrails wrapping verify_and_guard_agent_action:
+      - Pre-send grounding check when check_outbound=True
+      - Unattended continuation nudge when initiator_kind != 'person'
+    """
+    if check_outbound and sources is not None:
+        g_report = check_pre_send_grounding(output_text, sources)
+        if not g_report.passed:
+            return ActionGuardReport(
+                is_valid=False,
+                violation_type="HELD_FOR_CHECK",
+                retry_directive=g_report.message,
+                sanitized_output=output_text,
+            )
+
+    should_nudge, directive = check_unattended_continuation(
+        output_text=output_text,
+        steps_count=len(steps) if steps else 0,
+        initiator_kind=initiator_kind,
+        nudges_sent=nudges_sent,
+    )
+    if should_nudge:
+        return ActionGuardReport(
+            is_valid=False,
+            violation_type="UNATTENDED_CONTINUATION",
+            retry_directive=directive,
+            sanitized_output=output_text,
+        )
+
+    return ActionGuardReport(is_valid=True, sanitized_output=output_text)

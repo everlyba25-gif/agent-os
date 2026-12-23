@@ -35,3 +35,20 @@ async def test_classify_conversational_intent():
     prompt = "Xin chào bạn là ai"
     result = await classify_intent(prompt)
     assert result.category == IntentCategory.CONVERSATIONAL
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "dùng tutor mode để trình bày từng bước dao động con lắc",
+        "dùng tutor mode skill để trình bày từng bước và giải thích dao động con lắc",
+        "use the tutor mode skill to show me step by step how a root canal works.",
+        "dùng architecture diagram thiết kế kiến trúc hệ thống cloud microservices",
+        "dùng excalidraw phác thảo quy trình đăng nhập cho ứng dụng web",
+        "tổng hợp giúp tôi các bước cài đặt Docker trên Ubuntu để học nhanh",
+    ],
+)
+async def test_explicit_skill_and_tutor_prompts_do_not_hijack_to_team(prompt):
+    result = await classify_intent(prompt)
+    assert result.category == IntentCategory.CONVERSATIONAL

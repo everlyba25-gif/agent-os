@@ -42,6 +42,11 @@ class WorkflowTask(BaseModel):
     x: float
     y: float
     assignee_id: Optional[str] = None
+    # Concurrency & Rate Limiting config (for for_each / batch nodes)
+    concurrency_limit: Optional[int] = None
+    rate_limit_rpm: Optional[int] = None
+    rate_limit_tpm: Optional[int] = None
+    min_concurrency: Optional[int] = None
 
 
 class WorkflowEdge(BaseModel):
@@ -72,12 +77,14 @@ class WorkflowCoEditRequest(BaseModel):
 class WorkflowRetryNodeRequest(BaseModel):
     node_id: str
     override_prompt: Optional[str] = None
+    variables: Optional[Dict[str, str]] = None
 
 
 class WorkflowResumeRequest(BaseModel):
     from_node_id: Optional[str] = None
     node_id: Optional[str] = None
     override_prompt: Optional[str] = None
+    variables: Optional[Dict[str, str]] = None
 
 
 class ApprovalDecisionRequest(BaseModel):
@@ -177,10 +184,21 @@ def _resume_workflow_node_or_404(
     run_id: str,
     node_id: str,
     override_prompt: Optional[str],
+    variables: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
     from src.agents.workflows.engine import resume_from_node
+    from src.agents.workflows.lifecycle import UpstreamNodeError
 
-    if not resume_from_node(crew_id, run_id, node_id, override_prompt):
+    try:
+        sig = inspect.signature(resume_from_node)
+        if "variables" in sig.parameters:
+            ok = resume_from_node(crew_id, run_id, node_id, override_prompt, variables=variables)
+        else:
+            ok = resume_from_node(crew_id, run_id, node_id, override_prompt)
+    except UpstreamNodeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    if not ok:
         raise HTTPException(status_code=404, detail="Không thể khôi phục workflow từ node này.")
     return {"status": "resumed", "crew_id": crew_id, "run_id": run_id, "node_id": node_id}
 
@@ -362,6 +380,10 @@ def dispatch_workflow(crew_id: str, payload: WorkflowSaveRequest):
         raise HTTPException(status_code=503, detail="\n".join(preflight["errors"]))
 
     run_id = str(uuid.uuid4())
+    if vars_dict:
+        from src.agents.workflows.lifecycle import save_run_variables
+
+        save_run_variables(crew_id, run_id, vars_dict)
     try:
         sig = inspect.signature(dispatch_workflow_layer)
         if "run_id" in sig.parameters or any(
@@ -389,7 +411,9 @@ def get_workflow_results(crew_id: str, run_id: Optional[str] = None):
 
 @workflow_router.post("/{crew_id}/runs/{run_id}/retry-node")
 def retry_failed_node(crew_id: str, run_id: str, payload: WorkflowRetryNodeRequest):
-    return _resume_workflow_node_or_404(crew_id, run_id, payload.node_id, payload.override_prompt)
+    return _resume_workflow_node_or_404(
+        crew_id, run_id, payload.node_id, payload.override_prompt, payload.variables
+    )
 
 
 @workflow_router.post("/{crew_id}/runs/{run_id}/resume")
@@ -397,7 +421,9 @@ def resume_workflow_from_node(crew_id: str, run_id: str, payload: WorkflowResume
     target_node = payload.from_node_id or payload.node_id
     if not target_node:
         raise HTTPException(status_code=400, detail="from_node_id hoặc node_id là bắt buộc.")
-    return _resume_workflow_node_or_404(crew_id, run_id, target_node, payload.override_prompt)
+    return _resume_workflow_node_or_404(
+        crew_id, run_id, target_node, payload.override_prompt, payload.variables
+    )
 
 
 @workflow_router.post("/{crew_id}/runs/{run_id}/approve")

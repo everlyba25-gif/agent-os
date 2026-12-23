@@ -9,11 +9,17 @@ Coordinates instant cancellation signals across background tasks:
 """
 
 from __future__ import annotations
+from contextvars import ContextVar
 import threading
 import logging
 from typing import Dict, Any, Optional, Union
 
 logger = logging.getLogger(__name__)
+
+# Active workflow cancellation event propagated into tool executions (e.g. run_skill subprocesses)
+active_workflow_cancel_var: ContextVar[Optional[threading.Event]] = ContextVar(
+    "active_workflow_cancel_var", default=None
+)
 
 # Global thread-safe cancellation registries
 active_cron_cancels: Dict[int, threading.Event] = {}

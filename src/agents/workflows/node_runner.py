@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import concurrent.futures
 import contextvars
+import glob as _glob
 import json
 import os
 import re
 import threading
 import uuid
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 from langchain_core.messages import SystemMessage
 from langchain_core.prompts import ChatPromptTemplate
@@ -19,7 +20,9 @@ from src.api.tools import AGENT_TOOLS
 from src.utils.logging import get_logger
 
 from .context import build_upstream_context
+from .engine import SyncConcurrencyLimiter
 from .prompts import get_tools_for_role
+from .retry import execute_with_node_retry
 from .router import call_fast_router_llm
 from .state import WorkflowStateContainer
 
@@ -139,14 +142,19 @@ def find_cycle_nodes(start_node: str, end_node: str, adj_out: Dict[str, list]) -
 
 
 def _resolve_item_placeholders(
-    val: Any, item: Any, local_state: Optional[WorkflowStateContainer] = None
+    val: Any,
+    item: Any,
+    local_state: Optional[WorkflowStateContainer] = None,
+    item_idx: Optional[int] = None,
 ) -> Any:
-    """Resolves {{item}}, {{item.field}}, and local_state placeholders for a Sub-DAG task."""
+    """Resolves {{item}}, {{item.field}}, {{item_index}}, and local_state placeholders for a Sub-DAG task."""
     if not isinstance(val, str):
         return val
 
     item_str = json.dumps(item, ensure_ascii=False) if isinstance(item, (dict, list)) else str(item)
     out = val.replace("{{item}}", item_str).replace("{item}", item_str)
+    if item_idx is not None:
+        out = out.replace("{{item_index}}", str(item_idx)).replace("{item_index}", str(item_idx))
 
     if isinstance(item, dict):
         def _repl_field(m):
@@ -238,7 +246,7 @@ def _execute_subdag_for_item(
         raise RuntimeError("Workflow execution was cancelled by user.")
 
     if skip_tpl := parent_task.get("skip_if_exists"):
-        target_path = str(_resolve_item_placeholders(skip_tpl, item, parent_state)).strip()
+        target_path = str(_resolve_item_placeholders(skip_tpl, item, parent_state, item_idx=item_idx)).strip()
         if target_path and os.path.isfile(target_path) and os.path.getsize(target_path) > 0:
             if progress_cb:
                 progress_cb(item_idx, "cache", f"⏭️ Dùng cache: {os.path.basename(target_path)}")
@@ -287,7 +295,7 @@ def _execute_subdag_for_item(
             tool_func = next((t for t in AGENT_TOOLS if t.name == tool_name), None)
             if not tool_func:
                 raise RuntimeError(f"Sub-DAG tool '{tool_name}' not found in AGENT_TOOLS.")
-            raw_prompt = _resolve_item_placeholders(st.get("prompt", ""), item, local_state)
+            raw_prompt = _resolve_item_placeholders(st.get("prompt", ""), item, local_state, item_idx=item_idx)
             res = tool_func.invoke(_resolve_subdag_tool_input(tool_name, raw_prompt))
             local_results[sub_id] = res
             local_state.set_node_output(sub_id, res)
@@ -296,8 +304,8 @@ def _execute_subdag_for_item(
         if st_type == "router":
             from src.api.llm import get_llm
 
-            cond_part = _resolve_item_placeholders(st.get("condition") or "", item, local_state).strip()
-            prompt_part = _resolve_item_placeholders(st.get("prompt") or "", item, local_state).strip()
+            cond_part = _resolve_item_placeholders(st.get("condition") or "", item, local_state, item_idx=item_idx).strip()
+            prompt_part = _resolve_item_placeholders(st.get("prompt") or "", item, local_state, item_idx=item_idx).strip()
             if cond_part and prompt_part and cond_part != prompt_part:
                 cond = f"{cond_part}\n\n{prompt_part}"
             else:
@@ -322,7 +330,7 @@ def _execute_subdag_for_item(
             max_iterations=int(st.get("max_iterations") or 6),
             max_execution_time=int(st.get("max_execution_time") or 120),
         )
-        prompt_text = _resolve_item_placeholders(st.get("prompt", ""), item, local_state)
+        prompt_text = _resolve_item_placeholders(st.get("prompt", ""), item, local_state, item_idx=item_idx)
         if upstream_ctx:
             prompt_text = f"{prompt_text}\n\n{upstream_ctx}"
 
@@ -368,8 +376,33 @@ def execute_for_each_fanout(
     worker_func: Any,
     max_concurrency: int = 5,
     return_exceptions: bool = True,
+    rate_limit_rpm: Optional[int] = None,
+    rate_limit_tpm: Optional[int] = None,
+    min_concurrency: int = 1,
+    limiter_name: str = "for_each",
+    item_max_retries: int = 0,
+    item_backoff_factor: float = 2.0,
+    on_item_retry: Optional[Callable[[int, int, Exception], None]] = None,
 ) -> list:
-    """Executes worker_func concurrently over items using a bounded ThreadPoolExecutor."""
+    """
+    Executes worker_func concurrently over items with rate limiting and adaptive concurrency.
+    
+    Args:
+        items: Items to process
+        worker_func: Function to call for each item (can be sync or async)
+        max_concurrency: Maximum concurrent workers (hard ceiling)
+        return_exceptions: If True, exceptions are returned as error dicts; if False, they propagate
+        rate_limit_rpm: Requests per minute limit (optional, for LLM API rate limiting)
+        rate_limit_tpm: Tokens per minute limit (optional, for LLM API rate limiting)
+        min_concurrency: Minimum concurrency floor
+        limiter_name: Name for logging/metrics
+        item_max_retries: Per-item retry limit on transient exceptions
+        item_backoff_factor: Exponential backoff factor for per-item retries
+        on_item_retry: Optional callback `(item_idx, attempt, exc)` triggered before backoff sleep
+    
+    Returns:
+        List of results in same order as input items
+    """
     if items is None:
         return []
     if isinstance(items, (list, tuple, set)):
@@ -383,18 +416,51 @@ def execute_for_each_fanout(
     if not items_list:
         return []
 
-    workers_count = min(max(1, int(max_concurrency or 5)), len(items_list))
+    # Create sync concurrency limiter with rate limiting
+    limiter = SyncConcurrencyLimiter(
+        max_concurrent=max_concurrency,
+        rpm=rate_limit_rpm or 60,
+        tpm=rate_limit_tpm or 100_000,
+        min_concurrent=min_concurrency,
+        name=limiter_name,
+    )
+
+    retries_cfg = max(0, int(item_max_retries or 0))
+    backoff_cfg = float(item_backoff_factor or 2.0)
 
     def _safe_worker(idx: int, item: Any) -> Tuple[int, Any]:
+        # Acquire concurrency + rate limit tokens
+        limiter.acquire()
         try:
-            return idx, worker_func(item)
+            if retries_cfg > 0:
+                def _retry_cb(attempt: int, _delay: float, exc: Exception) -> None:
+                    if on_item_retry:
+                        try:
+                            on_item_retry(idx, attempt, exc)
+                        except Exception:
+                            pass
+
+                result = execute_with_node_retry(
+                    lambda: worker_func(item),
+                    max_retries=retries_cfg,
+                    backoff=backoff_cfg,
+                    on_retry=_retry_cb if on_item_retry else None,
+                )
+            else:
+                result = worker_func(item)
+            limiter.release(success=True)
+            return idx, result
         except Exception as exc:
+            error_type = type(exc).__name__
+            limiter.release(success=False, error_type=error_type)
             logger.error(f"[ForEach] Worker failed for item at index {idx} ({item}): {exc}", exc_info=True)
             if return_exceptions:
                 return idx, {"status": "error", "error": str(exc), "item": item}
             raise
 
     results: List[Any] = [None] * len(items_list)
+    workers_count = min(max(1, int(max_concurrency or 5)), len(items_list))
+    
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers_count) as executor:
         futures = [executor.submit(contextvars.copy_context().run, _safe_worker, i, it) for i, it in enumerate(items_list)]
         for fut in concurrent.futures.as_completed(futures):
@@ -427,12 +493,44 @@ def _parse_json_items_from_str(s_val: str) -> Optional[List[Any]]:
     return None
 
 
+def _resolve_glob_items(
+    pattern: str,
+    run_workspace_dir: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Expand a workspace-relative glob pattern into sorted file metadata dicts."""
+    clean_pat = str(pattern or "").strip()
+    if not clean_pat:
+        return []
+
+    base_dir = os.path.realpath(run_workspace_dir) if run_workspace_dir else os.path.realpath(os.getcwd())
+    search_pat = clean_pat if os.path.isabs(clean_pat) else os.path.join(base_dir, clean_pat)
+
+    matched: List[Dict[str, Any]] = []
+    for cand in sorted(_glob.glob(search_pat, recursive=True)):
+        real_c = os.path.realpath(cand)
+        if not (real_c == base_dir or real_c.startswith(base_dir + os.sep)):
+            logger.warning(f"[ForEach] Skipping glob match outside workspace boundary: {cand}")
+            continue
+        if not os.path.isfile(real_c):
+            continue
+        fname = os.path.basename(real_c)
+        matched.append({
+            "path": real_c,
+            "rel_path": os.path.relpath(real_c, base_dir),
+            "name": fname,
+            "stem": os.path.splitext(fname)[0],
+            "size": os.path.getsize(real_c),
+        })
+    return matched
+
+
 def extract_for_each_items(
     task: Dict[str, Any],
     state_container: Optional[WorkflowStateContainer] = None,
     upstream_ctx: str = "",
     node_results: Optional[Dict[str, Any]] = None,
     adj_in: Optional[Dict[str, Any]] = None,
+    run_workspace_dir: Optional[str] = None,
 ) -> List[Any]:
     """Extracts a list of items to iterate over for a 'for_each' node."""
     raw_source = task.get("items_source")
@@ -440,6 +538,17 @@ def extract_for_each_items(
         raw_source = task.get("items")
     if raw_source is None:
         raw_source = task.get("prompt")
+
+    items_mode = str(task.get("items_mode") or "").strip().lower()
+    if isinstance(raw_source, str):
+        s_glob = raw_source.strip()
+        if items_mode == "glob" or s_glob.lower().startswith("glob:"):
+            glob_pat = s_glob[5:].strip() if s_glob.lower().startswith("glob:") else s_glob
+            if state_container and "{{" in glob_pat:
+                resolved_pat = state_container.resolve_value(glob_pat)
+                if resolved_pat is not None:
+                    glob_pat = str(resolved_pat)
+            return _resolve_glob_items(glob_pat, run_workspace_dir=run_workspace_dir)
 
     if isinstance(raw_source, str) and state_container:
         s_clean = raw_source.strip()

@@ -217,6 +217,41 @@ def _heuristic_compile(prompt: str) -> Dict[str, Any]:
             {"from": "n2", "to": "n3"},
             {"from": "n3", "to": "n4"},
         ]
+    elif any(k in prompt_lower for k in ["song song", "hàng loạt", "for_each", "nhiều file", "parallel batch"]):
+        name = "Parallel Batch Processing Pipeline"
+        tasks = [
+            {
+                "id": "n1",
+                "type": "input",
+                "label": "Tham số đầu vào",
+                "prompt": f"Dữ liệu đầu vào cho xử lý song song: {prompt[:80]}",
+                "x": 80,
+                "y": 200,
+            },
+            {
+                "id": "n2",
+                "type": "for_each",
+                "label": "Xử lý song song các phần tử",
+                "prompt": f"Xử lý từng mục {{{{item}}}} theo yêu cầu: {prompt}",
+                "items_source": "{{n1.output}}",
+                "concurrency_limit": 5,
+                "item_max_retries": 2,
+                "x": 380,
+                "y": 200,
+            },
+            {
+                "id": "n3",
+                "type": "output",
+                "label": "Tổng hợp kết quả",
+                "prompt": "Tổng hợp toàn bộ kết quả đã xử lý song song thành báo cáo hoàn chỉnh.",
+                "x": 680,
+                "y": 200,
+            },
+        ]
+        edges = [
+            {"from": "n1", "to": "n2"},
+            {"from": "n2", "to": "n3"},
+        ]
     else:
         name = "Automated Task Pipeline"
         tasks = [
@@ -277,12 +312,13 @@ def compile_prompt_to_dag(prompt: str, domain: Optional[str] = None) -> Dict[str
                     '  "crew_id": "workflow-slug-id",\n'
                     '  "name": "Short Descriptive Title",\n'
                     '  "tasks": [\n'
-                    '    {"id": "n1", "type": "input|agent|tool|router|output", "label": "...", "prompt": "...", "toolName": "", "condition": ""}\n'
+                    '    {"id": "n1", "type": "input|agent|tool|router|for_each|output", "label": "...", "prompt": "...", "toolName": "", "condition": ""}\n'
                     "  ],\n"
                     '  "edges": [\n'
                     '    {"from": "n1", "to": "n2", "label": "YES/NO/optional"}\n'
                     "  ]\n"
                     "}\n"
+                    "For parallel batch loops over lists or workspace globs, use type \"for_each\" with optional items_source (e.g. \"{{n1.output}}\" or \"glob:chunks/*.md\"), items_mode, concurrency_limit, item_max_retries, workspace_outputs, and {{item}} in prompt.\n"
                     "Do NOT wrap in markdown block."
                 )
                 resp = llm.invoke([{"role": "system", "content": sys_msg}, {"role": "user", "content": prompt}])
@@ -330,7 +366,7 @@ def coedit_workflow_dag(
                     "You are an expert DAG Workflow Co-Editor. The user wants to modify an existing DAG workflow.\n"
                     "Given the current tasks and edges, apply the user's instruction precisely.\n"
                     "You may:\n"
-                    "- Add new tasks (type: input|agent|tool|router|output), specifying id, label, prompt, toolName, condition.\n"
+                    "- Add new tasks (type: input|agent|tool|router|for_each|output), specifying id, label, prompt, toolName, condition (and items_source, concurrency_limit, item_max_retries, workspace_outputs for for_each).\n"
                     "- Modify existing tasks (update label, prompt, toolName, condition, or type).\n"
                     "- Remove tasks that the user asked to delete.\n"
                     "- Update or add edges (from -> to, optional label 'YES'/'NO') to keep the graph a valid connected DAG.\n"

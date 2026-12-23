@@ -116,6 +116,8 @@ export function extractVariablesFromPrompt(prompt: string): ExtractedVariable[] 
 }
 
 export function buildTaskUpdatePayload(original: any, updates: any): any {
+  const nextWorkspaceOutputs =
+    updates.workspace_outputs !== undefined ? updates.workspace_outputs : original?.workspace_outputs;
   return {
     ...original,
     ...updates,
@@ -123,6 +125,7 @@ export function buildTaskUpdatePayload(original: any, updates: any): any {
     assignee_id: updates.agentId ?? original?.assignee_id,
     toolName: updates.toolName,
     tool_name: updates.toolName ?? original?.tool_name,
+    ...(nextWorkspaceOutputs !== undefined ? { workspace_outputs: nextWorkspaceOutputs } : {}),
     retryPolicy: {
       maxRetries: updates.maxRetries ?? original?.retryPolicy?.maxRetries ?? 0,
       backoffFactor: updates.backoffFactor ?? original?.retryPolicy?.backoffFactor ?? 1.5,
@@ -162,6 +165,17 @@ export default function UniversalNodeInspector({
   const [maxRetries, setMaxRetries] = useState(0);
   const [backoffFactor, setBackoffFactor] = useState(1.5);
   const [onErrorAction, setOnErrorAction] = useState('fail_workflow');
+  // Concurrency & Rate Limiting config (for for_each / batch nodes)
+  const [concurrencyLimit, setConcurrencyLimit] = useState<number | undefined>(undefined);
+  const [rateLimitRpm, setRateLimitRpm] = useState<number | undefined>(undefined);
+  const [rateLimitTpm, setRateLimitTpm] = useState<number | undefined>(undefined);
+  const [minConcurrency, setMinConcurrency] = useState<number | undefined>(undefined);
+  const [itemsSource, setItemsSource] = useState('');
+  const [itemsMode, setItemsMode] = useState('auto');
+  const [batchSize, setBatchSize] = useState<number | undefined>(undefined);
+  const [itemMaxRetries, setItemMaxRetries] = useState<number | undefined>(undefined);
+  const [failFast, setFailFast] = useState(false);
+  const [workspaceOutputsText, setWorkspaceOutputsText] = useState('');
 
   const [agentsList, setAgentsList] = useState<AgentProfileOption[]>(DEFAULT_AGENT_PROFILES);
   const [customToolInput, setCustomToolInput] = useState('');
@@ -212,6 +226,23 @@ export default function UniversalNodeInspector({
       setMaxRetries((task as any).retryPolicy?.maxRetries || 0);
       setBackoffFactor((task as any).retryPolicy?.backoffFactor || 1.5);
       setOnErrorAction((task as any).onErrorAction || 'fail_workflow');
+      // Concurrency & Rate Limiting config
+      setConcurrencyLimit((task as any).concurrency_limit);
+      setRateLimitRpm((task as any).rate_limit_rpm);
+      setRateLimitTpm((task as any).rate_limit_tpm);
+      setMinConcurrency((task as any).min_concurrency);
+      const rawSrc = (task as any).items_source;
+      setItemsSource(
+        Array.isArray(rawSrc) ? JSON.stringify(rawSrc) : typeof rawSrc === 'string' ? rawSrc : ''
+      );
+      setItemsMode((task as any).items_mode || 'auto');
+      setBatchSize((task as any).batch_size);
+      setItemMaxRetries((task as any).item_max_retries);
+      setFailFast(Boolean((task as any).fail_fast));
+      const rawWsOut = (task as any).workspace_outputs ?? (task as any).workspaceOutputs;
+      setWorkspaceOutputsText(
+        Array.isArray(rawWsOut) ? rawWsOut.join('\n') : typeof rawWsOut === 'string' ? rawWsOut : ''
+      );
     }
   }, [task]);
 
@@ -257,6 +288,10 @@ export default function UniversalNodeInspector({
   if (!isOpen || !task) return null;
 
   const handleSave = () => {
+    const parsedWorkspaceOutputs = workspaceOutputsText
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     const updated: WorkflowTask = buildTaskUpdatePayload(task, {
       label,
       type,
@@ -270,6 +305,17 @@ export default function UniversalNodeInspector({
       maxRetries,
       backoffFactor,
       onErrorAction,
+      // Concurrency & Rate Limiting config
+      concurrency_limit: concurrencyLimit,
+      rate_limit_rpm: rateLimitRpm,
+      rate_limit_tpm: rateLimitTpm,
+      min_concurrency: minConcurrency,
+      items_source: itemsSource.trim() || undefined,
+      items_mode: itemsMode === 'auto' ? undefined : itemsMode,
+      batch_size: batchSize,
+      item_max_retries: itemMaxRetries,
+      fail_fast: failFast,
+      workspace_outputs: parsedWorkspaceOutputs.length > 0 ? parsedWorkspaceOutputs : undefined,
     });
     onUpdateTask(updated);
     onClose();
@@ -471,7 +517,8 @@ export default function UniversalNodeInspector({
                 <option value="agent">Agent (Chuyên gia AI)</option>
                 <option value="tool">Tool (Công cụ / Script)</option>
                 <option value="router">Router (Bộ rẽ nhánh)</option>
-                <option value="batch">Batch (Xử lý hàng loạt)</option>
+                <option value="for_each">For-Each (Xử lý song song)</option>
+                <option value="batch">Batch (Xử lý hàng loạt - Legacy)</option>
                 <option value="gate">Human Gate (Duyệt thủ công)</option>
                 <option value="output">Output (Đầu ra thành phẩm)</option>
               </select>
@@ -855,6 +902,229 @@ export default function UniversalNodeInspector({
                   fontSize: '0.85rem',
                 }}
               />
+            </div>
+
+            {/* Concurrency & Rate Limiting Config (for for_each / batch nodes) */}
+            <div style={{ gridColumn: '1 / -1', marginTop: '8px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                Cấu hình Song song & Giới hạn API (Rate Limiting)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px 20px' }}>
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Concurrency Limit (Max workers đồng thời)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={concurrencyLimit || ''}
+                    onChange={(e) => setConcurrencyLimit(parseInt(e.target.value, 10) || undefined)}
+                    placeholder="Mặc định: 5 (từ env WORKFLOW_DEFAULT_CONCURRENCY)"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: 4 }}>
+                    Trần cứng workers. Không bao giờ vượt quá giá trị này.
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Min Concurrency (Sàn khi bị throttle)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={minConcurrency || ''}
+                    onChange={(e) => setMinConcurrency(parseInt(e.target.value, 10) || undefined)}
+                    placeholder="Mặc định: 1"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: 4 }}>
+                    Giảm xuống tới mức này khi bị rate limit nặng.
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Rate Limit RPM (Requests/phút)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={10000}
+                    value={rateLimitRpm || ''}
+                    onChange={(e) => setRateLimitRpm(parseInt(e.target.value, 10) || undefined)}
+                    placeholder="Mặc định: 60 (từ env LLM_RPM)"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: 4 }}>
+                    Giới hạn request/phút của provider (OpenAI, Anthropic, Groq...).
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Rate Limit TPM (Tokens/phút)
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    max={10000000}
+                    value={rateLimitTpm || ''}
+                    onChange={(e) => setRateLimitTpm(parseInt(e.target.value, 10) || undefined)}
+                    placeholder="Mặc định: 100000 (từ env LLM_TPM)"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                  <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: 4 }}>
+                    Giới hạn token/phút của provider. Để trống nếu không áp dụng.
+                  </div>
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Items Source (Nguồn danh sách / Glob cho For-Each)
+                  </label>
+                  <input
+                    type="text"
+                    value={itemsSource}
+                    onChange={(e) => setItemsSource(e.target.value)}
+                    placeholder="VD: {{n1.output}} hoặc glob:chunks/*.md hoặc [&quot;a&quot;,&quot;b&quot;]"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.84rem',
+                      fontFamily: 'monospace',
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Chế độ Items Source (Items Mode)
+                  </label>
+                  <select
+                    value={itemsMode}
+                    onChange={(e) => setItemsMode(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    <option value="auto">Auto (JSON / Dòng / Upstream)</option>
+                    <option value="glob">Glob (Quét file trong workspace)</option>
+                    <option value="json">JSON Array</option>
+                    <option value="lines">Từng dòng (Lines)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Batch Size (Số mục mỗi đợt / Wave)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={batchSize || ''}
+                    onChange={(e) => setBatchSize(parseInt(e.target.value, 10) || undefined)}
+                    placeholder="Để trống = chạy toàn bộ"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Item Max Retries (Thử lại mỗi mục)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={itemMaxRetries ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setItemMaxRetries(val === '' ? undefined : parseInt(val, 10) || 0);
+                    }}
+                    placeholder="Mặc định: 0"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.85rem',
+                    }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', paddingTop: 22 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={failFast}
+                      onChange={(e) => setFailFast(e.target.checked)}
+                    />
+                    Dừng ngay khi có 1 item lỗi (Fail Fast)
+                  </label>
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#475569', marginBottom: 4, display: 'block' }}>
+                    Workspace Outputs (File/Thư mục tự động dọn khi Chạy lại)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={workspaceOutputsText}
+                    onChange={(e) => setWorkspaceOutputsText(e.target.value)}
+                    placeholder="Mỗi dòng 1 đường dẫn tương đối hoặc glob, VD: chunks/*.md, output_merged/"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 6,
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.82rem',
+                      fontFamily: 'monospace',
+                      resize: 'vertical',
+                    }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}

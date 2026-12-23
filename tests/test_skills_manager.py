@@ -94,3 +94,55 @@ def test_usage_tracker_delete(tmp_path):
     t.get_record("s")
     t.delete_record("s")
     assert "s" not in t.load()
+
+
+def test_skill_matching_normalizes_hyphens_and_ranks_exact_name_first(monkeypatch):
+    from unittest.mock import MagicMock
+    import src.skills.manager as mgr
+
+    m = SkillManager()
+    skills = [
+        {"name": f"noise-{i}", "description": "show how a process works step by step", "tags": [], "path": f"/x/{i}", "actions": []}
+        for i in range(6)
+    ] + [
+        {"name": "tutor-mode", "description": "build one animated SVG and explain it step by step", "tags": [], "path": "/x/tutor", "actions": []}
+    ]
+
+    monkeypatch.setattr(m, "_compute_skills_signature", lambda *_: ("fixed",))
+    m._skills_cache = skills
+    m._skills_cache_sig = ("fixed",)
+
+    fake_matcher = MagicMock()
+    fake_matcher.match_skills.return_value = {"matched_skills": []}
+    monkeypatch.setattr("src.skills.laya_skill_matcher.get_laya_skill_matcher", lambda: fake_matcher)
+
+    summary = m.get_level_0_summary("use the tutor mode skill to show me step by step how a root canal works")
+    lines = [line for line in summary.splitlines() if line.startswith("- **")]
+    assert len(lines) == 5
+    assert lines[0].startswith("- **tutor-mode**:")
+
+
+def test_skills_cache_auto_invalidates_on_disk_change(tmp_path, monkeypatch):
+    import src.skills.manager as mgr
+
+    monkeypatch.setattr(mgr, "SKILLS_DIR", str(tmp_path))
+    m = SkillManager()
+    m.tracker = SkillUsageTracker(skills_dir=str(tmp_path))
+
+    # First read: empty directory
+    assert m.get_level_0_summary("tutor mode") == ""
+
+    # Add a new skill directly on disk without clearing _skills_cache manually
+    skill_dir = tmp_path / "tutor-mode"
+    skill_dir.mkdir()
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: tutor-mode\ndescription: Teach with animated SVG.\n---\n# Tutor Mode\n",
+        encoding="utf-8",
+    )
+
+    fake_matcher = __import__("unittest.mock", fromlist=["MagicMock"]).MagicMock()
+    fake_matcher.match_skills.return_value = {"matched_skills": []}
+    monkeypatch.setattr("src.skills.laya_skill_matcher.get_laya_skill_matcher", lambda: fake_matcher)
+
+    summary = m.get_level_0_summary("use tutor mode")
+    assert "**tutor-mode**" in summary

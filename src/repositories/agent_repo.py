@@ -4,11 +4,19 @@ Agent Repository — Profiles, AI Employees, Bot Templates, Routines, and Collab
 
 import json
 import os
+import threading
+import time
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from src.repositories.base import BaseRepository
+
+
+# Simple TTL cache for active profile
+_active_profile_cache: Dict[str, tuple[float, Optional[Dict[str, Any]]]] = {}
+_active_profile_cache_lock = threading.Lock()
+_ACTIVE_PROFILE_TTL = 30  # seconds
 
 
 def _decrypt_profile_api_key(profile_dict: Dict[str, Any]) -> Dict[str, Any]:
@@ -102,27 +110,50 @@ class AgentRepository(BaseRepository):
         return self.get_profile_by_name(name)
 
     def get_active_profile(self) -> Dict[str, Any]:
+        """Get the active profile with TTL caching to avoid repeated DB queries."""
+        cache_key = "active_profile"
+        now = time.time()
+
+        # Check cache
+        with _active_profile_cache_lock:
+            if cache_key in _active_profile_cache:
+                cached_time, cached_value = _active_profile_cache[cache_key]
+                if now - cached_time < _ACTIVE_PROFILE_TTL and cached_value is not None:
+                    return cached_value
+
+        # Cache miss - query database
         conn = self.get_connection()
         try:
             cursor = conn.cursor()
             cursor.execute("SELECT * FROM agent_profiles WHERE is_active = 1 LIMIT 1")
             row = cursor.fetchone()
             if row:
-                return _decrypt_profile_api_key(dict(row))
+                result = _decrypt_profile_api_key(dict(row))
+            else:
+                result = {
+                    "name": "default",
+                    "provider": os.getenv("LLM_PROVIDER_NAME", "OpenRouter"),
+                    "model": os.getenv("LLM_MODEL", "openrouter/owl-alpha"),
+                    "gateway_status": "off",
+                    "is_active": 1,
+                    "soul_content": "",
+                    "color": "#388bfd",
+                    "llm_timeout": 15,
+                    "is_chat_enabled": 1,
+                }
         finally:
             conn.close()
 
-        return {
-            "name": "default",
-            "provider": os.getenv("LLM_PROVIDER_NAME", "OpenRouter"),
-            "model": os.getenv("LLM_MODEL", "openrouter/owl-alpha"),
-            "gateway_status": "off",
-            "is_active": 1,
-            "soul_content": "",
-            "color": "#388bfd",
-            "llm_timeout": 15,
-            "is_chat_enabled": 1,
-        }
+        # Update cache
+        with _active_profile_cache_lock:
+            _active_profile_cache[cache_key] = (now, result)
+
+        return result
+
+    def _invalidate_active_profile_cache(self):
+        """Invalidate the active profile cache."""
+        with _active_profile_cache_lock:
+            _active_profile_cache.clear()
 
     def set_active_profile(self, name: str):
         conn = self.get_connection()
@@ -133,6 +164,7 @@ class AgentRepository(BaseRepository):
             conn.commit()
         finally:
             conn.close()
+        self._invalidate_active_profile_cache()
 
     def create_profile(
         self,

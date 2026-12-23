@@ -46,12 +46,13 @@ def _transcribe_single(
     audio_path: str,
     language: Optional[str],
     time_offset: float = 0.0,
+    beam_size: int = 5,
 ) -> Tuple[List[Dict[str, Any]], str, float]:
     """Transcribe a single audio file and shift timestamps by time_offset."""
     segments_gen, info = model.transcribe(
         audio_path,
         language=language,
-        beam_size=5,
+        beam_size=max(1, int(beam_size)),
         vad_filter=True,
         vad_parameters=dict(
             min_silence_duration_ms=500,
@@ -80,6 +81,7 @@ def _transcribe_parallel_chunks(
     chunk_seconds: float,
     language: Optional[str],
     workers: int,
+    beam_size: int = 5,
 ) -> Tuple[List[Dict[str, Any]], str]:
     """Split long audio into temporary WAV chunks via ffmpeg and transcribe concurrently."""
     windows: List[Tuple[int, float, float]] = []
@@ -127,7 +129,7 @@ def _transcribe_parallel_chunks(
         max_w = max(1, min(workers, len(chunk_jobs)))
         with concurrent.futures.ThreadPoolExecutor(max_workers=max_w) as executor:
             futures = {
-                executor.submit(_transcribe_single, model, c_path, language, c_offset): c_idx
+                executor.submit(_transcribe_single, model, c_path, language, c_offset, beam_size): c_idx
                 for c_idx, c_path, c_offset in chunk_jobs
             }
             for fut in concurrent.futures.as_completed(futures):
@@ -181,6 +183,9 @@ def main():
     parser.add_argument(
         "--workers", type=int, default=2, help="Parallel worker threads for chunked STT (default: 2)"
     )
+    parser.add_argument(
+        "--beam-size", type=int, default=5, help="Beam size for Whisper decoding (1=fastest greedy, default: 5)"
+    )
     args = parser.parse_args()
 
     if args.skip_existing and os.path.isfile(args.output) and os.path.getsize(args.output) > 0:
@@ -214,6 +219,7 @@ def main():
             chunk_seconds=args.chunk_seconds,
             language=args.language,
             workers=max(1, args.workers),
+            beam_size=max(1, args.beam_size),
         )
         duration = total_duration
     else:
@@ -222,6 +228,7 @@ def main():
             audio_path=args.input,
             language=args.language,
             time_offset=float(args.time_offset),
+            beam_size=max(1, args.beam_size),
         )
 
     output_data = {

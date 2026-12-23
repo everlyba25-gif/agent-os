@@ -153,7 +153,7 @@ def run_workflow_preflight(
 
     needs_llm = any(
         (t.get("type") or "agent") in ("agent", "router", "output")
-        or ((t.get("type") or "") == "for_each" and not t.get("toolName"))
+        or ((t.get("type") or "") in ("for_each", "batch") and not t.get("toolName"))
         for t in tasks
     )
 

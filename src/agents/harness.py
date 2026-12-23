@@ -377,13 +377,26 @@ def sandboxed_terminal(command: str) -> str:
     os.makedirs(temp_dir, exist_ok=True)
 
     if subfolder:
-        for cd_target in re.findall(r"\b(?:cd|pushd)\s+([^\s;&|]+)", command):
-            cd_target = cd_target.strip("'\"")
+        # Block shell operators entirely in sandboxed context - they enable command chaining bypasses
+        if re.search(r"[;&|`$]", command):
+            return (
+                "Error: Access denied. Shell operators (; & | ` $) are not permitted in sandboxed terminal commands.\n"
+                "Each command must be executed separately. Use run_skill for complex operations."
+            )
+
+        # Validate ALL cd/pushd commands in the command string (not just the first)
+        cd_matches = list(re.finditer(r"\b(?:cd|pushd)\s+([^\s;&|]+)", command))
+        for match in cd_matches:
+            cd_target = match.group(1).strip("'\"")
+            # Resolve the target relative to temp_dir
             expanded_cd = os.path.abspath(os.path.join(temp_dir, os.path.expanduser(cd_target)))
-            if not (expanded_cd.startswith(temp_dir) or expanded_cd == temp_dir):
+            # Normalize both paths for comparison
+            temp_dir_norm = os.path.normpath(temp_dir)
+            expanded_cd_norm = os.path.normpath(expanded_cd)
+            if not (expanded_cd_norm.startswith(temp_dir_norm + os.sep) or expanded_cd_norm == temp_dir_norm):
                 return (
                     f"Error: Access denied. Sandboxed terminal commands are strictly confined to the local task workspace.\n"
-                    f"Attempted to cd to '{cd_target}' outside workspace. Please operate ONLY within the current relative directory."
+                    f"Attempted to cd to '{cd_target}' which resolves outside workspace. Please operate ONLY within the current relative directory."
                 )
 
         for ot in re.findall(r"(?:temp/[^\s'\"|;&]+)", command):

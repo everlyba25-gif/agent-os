@@ -65,4 +65,23 @@ describe('Universal Node Inspector Logic', () => {
     expect(agentIds).toContain('emp_developer');
     expect(agentIds).toContain('emp_researcher');
   });
+
+  it('đồng bộ cấu hình for_each mở rộng (items_source, items_mode, batch_size, item_max_retries, fail_fast, workspace_outputs)', () => {
+    const baseTask = { id: 'n_batch', label: 'Parallel Map', type: 'for_each' };
+    const updated = buildTaskUpdatePayload(baseTask, {
+      items_source: 'glob:chunks/*.md',
+      items_mode: 'glob',
+      batch_size: 10,
+      item_max_retries: 2,
+      fail_fast: true,
+      workspace_outputs: ['out/*.md', 'summary.json'],
+    });
+
+    expect(updated.items_source).toBe('glob:chunks/*.md');
+    expect(updated.items_mode).toBe('glob');
+    expect(updated.batch_size).toBe(10);
+    expect(updated.item_max_retries).toBe(2);
+    expect(updated.fail_fast).toBe(true);
+    expect(updated.workspace_outputs).toEqual(['out/*.md', 'summary.json']);
+  });
 });

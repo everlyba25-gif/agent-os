@@ -1191,6 +1191,92 @@ def init_all_tables(conn: sqlite3.Connection):
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_action_approvals_goal_id ON action_approvals(goal_id)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_action_approvals_crew_status ON action_approvals(crew_id, status)')
 
+    # ── OpenBot Chat-First Control Plane tables (Phase 1) ──────────────────────
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS approval_policies (
+            scope TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            mode TEXT NOT NULL DEFAULT 'manual',
+            ask_before TEXT NOT NULL DEFAULT 'risky',
+            auto_mode_available INTEGER NOT NULL DEFAULT 1,
+            updated_by TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (scope, scope_id)
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS tool_permissions (
+            id TEXT PRIMARY KEY,
+            scope TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            app_id TEXT NOT NULL,
+            tool_name TEXT NOT NULL,
+            level TEXT NOT NULL DEFAULT 'needs_approval',
+            updated_by TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(scope, scope_id, app_id, tool_name)
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS approval_rules (
+            id TEXT PRIMARY KEY,
+            scope TEXT NOT NULL,
+            scope_id TEXT NOT NULL,
+            effect TEXT NOT NULL,
+            category TEXT,
+            tool_pattern TEXT,
+            app_id TEXT,
+            created_by TEXT,
+            expires_at TIMESTAMP,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS action_audit_logs (
+            id TEXT PRIMARY KEY,
+            crew_id TEXT,
+            session_id TEXT,
+            bot_id TEXT,
+            actor_id TEXT,
+            initiator_kind TEXT NOT NULL DEFAULT 'person',
+            initiator_id TEXT,
+            credential_kind TEXT,
+            tool_name TEXT NOT NULL,
+            risk_category TEXT,
+            outcome TEXT NOT NULL,
+            policy_rule TEXT,
+            payload_summary TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS needs_you_items (
+            id TEXT PRIMARY KEY,
+            crew_id TEXT,
+            bot_id TEXT,
+            kind TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'today',
+            title TEXT NOT NULL,
+            summary TEXT,
+            status TEXT NOT NULL DEFAULT 'open',
+            feedback TEXT,
+            ref_id TEXT,
+            conversation_id TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            resolved_at TIMESTAMP
+        )
+    ''')
+
+    _safe_add_column("cron_tasks", "only_if_rule", "TEXT DEFAULT NULL")
+    _safe_add_column("cron_tasks", "is_draft", "INTEGER DEFAULT 0")
+    _safe_add_column("cron_tasks", "last_simulated_at", "TIMESTAMP DEFAULT NULL")
+
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_tool_permissions_scope ON tool_permissions(scope, scope_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_approval_rules_scope ON approval_rules(scope, scope_id)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_action_audit_crew_time ON action_audit_logs(crew_id, created_at DESC)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_action_audit_initiator ON action_audit_logs(initiator_kind, outcome)')
+    cursor.execute('CREATE INDEX IF NOT EXISTS idx_needs_you_status ON needs_you_items(status, priority, created_at DESC)')
+
     conn.commit()
 
 

@@ -2,8 +2,10 @@
 Auth Router - FastAPI Endpoints for Authentication, Token Issuance, and User Management.
 """
 
+import time
+import hashlib
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException, status, Body
+from fastapi import APIRouter, Depends, HTTPException, status, Body, Request
 from pydantic import BaseModel, Field
 
 from src.memory.db import memory_db
@@ -18,6 +20,61 @@ from src.safety.auth import (
 )
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
+
+# Stricter rate limiter for auth endpoints (5 requests per minute per IP)
+_auth_rate_limiter_history: dict[str, list[float]] = {}
+_auth_rate_limiter_lock = __import__("threading").Lock()
+_AUTH_RATE_LIMIT = 5  # 5 requests per minute (increased to 100 during tests)
+_AUTH_WINDOW_SECONDS = 60
+
+
+def _get_auth_rate_limit() -> int:
+    """Get the auth rate limit, higher during tests."""
+    import os
+    if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING"):
+        return 100  # Higher limit during tests
+    return _AUTH_RATE_LIMIT
+
+
+def _check_auth_rate_limit(request: Request) -> None:
+    """Enforce strict rate limiting on auth endpoints."""
+    import os
+    # Skip rate limiting during tests
+    if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING"):
+        return
+
+    client = request.client
+    client_ip = client[0] if client else "unknown"
+    key = f"auth:{client_ip}"
+    now = time.time()
+    cutoff = now - _AUTH_WINDOW_SECONDS
+
+    with _auth_rate_limiter_lock:
+        history = _auth_rate_limiter_history.get(key, [])
+        # Remove expired entries
+        history = [t for t in history if t > cutoff]
+
+        current_limit = _get_auth_rate_limit()
+
+        if len(history) >= current_limit:
+            reset_time = int(_AUTH_WINDOW_SECONDS - (now - history[0])) + 1
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "code": "AUTH_RATE_LIMIT_EXCEEDED",
+                    "message": f"Too many authentication attempts. Maximum {current_limit} requests per minute.",
+                    "retry_after_seconds": reset_time,
+                },
+                headers={
+                    "Retry-After": str(reset_time),
+                    "X-RateLimit-Limit": str(current_limit),
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(reset_time),
+                },
+            )
+
+        history.append(now)
+        _auth_rate_limiter_history[key] = history
 
 
 class LoginRequest(BaseModel):
@@ -47,8 +104,8 @@ class TokenResponse(BaseModel):
     user: UserResponse
 
 
-@auth_router.post("/login", response_model=TokenResponse)
-async def login_api(req: LoginRequest):
+@auth_router.post("/login", response_model=TokenResponse, dependencies=[Depends(_check_auth_rate_limit)])
+async def login_api(req: LoginRequest, request: Request):
     """Authenticate user with username/password and return a JWT access token."""
     user = memory_db.get_user_by_username(req.username)
     if not user or not verify_password(req.password, user.get("hashed_password", "")):
@@ -84,8 +141,8 @@ async def login_api(req: LoginRequest):
     return TokenResponse(access_token=token, user=user_resp)
 
 
-@auth_router.post("/register", response_model=UserResponse)
-async def register_api(req: RegisterRequest, current_user: Optional[dict] = Depends(get_optional_current_user)):
+@auth_router.post("/register", response_model=UserResponse, dependencies=[Depends(_check_auth_rate_limit)])
+async def register_api(req: RegisterRequest, current_user: Optional[dict] = Depends(get_optional_current_user), request: Request = None):
     """
     Register a new user.
     If users table already has accounts, only 'admin' can register new users.

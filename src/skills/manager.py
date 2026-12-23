@@ -94,6 +94,7 @@ class SkillManager:
     def __init__(self):
         self.tracker = SkillUsageTracker(SKILLS_DIR)
         self._skills_cache = None
+        self._skills_cache_sig = None
 
     @staticmethod
     def is_valid_skill_name(name: str) -> bool:
@@ -190,38 +191,131 @@ class SkillManager:
         return skills_list
 
     @staticmethod
+    def _compute_skills_signature(skills_dir: str = SKILLS_DIR) -> tuple:
+        """Lightweight filesystem signature to detect added, removed, or edited skills."""
+        entries: List[Tuple[str, int]] = []
+        try:
+            usage_path = os.path.join(skills_dir, ".usage.json")
+            usage_mtime = os.stat(usage_path).st_mtime_ns if os.path.exists(usage_path) else 0
+            entries.append((".usage.json", usage_mtime))
+
+            for item in sorted(os.listdir(skills_dir)):
+                if item.startswith("."):
+                    continue
+                path = os.path.join(skills_dir, item)
+                if os.path.isfile(path) and item.endswith(".md"):
+                    entries.append((item, os.stat(path).st_mtime_ns))
+                elif os.path.isdir(path):
+                    skill_md = os.path.join(path, "SKILL.md")
+                    if os.path.exists(skill_md):
+                        entries.append((item, os.stat(skill_md).st_mtime_ns))
+        except OSError:
+            return ()
+        return tuple(entries)
+
+    @staticmethod
+    def _normalize_text(text: str) -> str:
+        return re.sub(r"[-_\s]+", " ", text.lower()).strip()
+
+    @classmethod
+    def _score_skill_match(
+        cls,
+        skill: Dict,
+        query_lower: str,
+        query_words: set,
+        laya_matched_names: set,
+        query_normalized: str = "",
+    ) -> int:
+        score = 0
+        if skill["name"] in laya_matched_names:
+            score += 50
+        if not query_lower:
+            return score
+
+        norm_query = query_normalized or cls._normalize_text(query_lower)
+        name_lower = skill["name"].lower()
+        name_spaced = cls._normalize_text(name_lower)
+        desc_lower = skill["description"].lower()
+
+        if (
+            re.search(r"\b" + re.escape(name_lower) + r"\b", query_lower)
+            or (name_spaced and re.search(r"\b" + re.escape(name_spaced) + r"\b", norm_query))
+        ):
+            score += 100
+
+        for tag in skill.get("tags", []):
+            tag_lower = tag.lower().strip()
+            if tag_lower and tag_lower not in _SKILL_STOPWORDS:
+                tag_spaced = cls._normalize_text(tag_lower)
+                if (
+                    re.search(r"\b" + re.escape(tag_lower) + r"\b", query_lower)
+                    or (tag_spaced and re.search(r"\b" + re.escape(tag_spaced) + r"\b", norm_query))
+                ):
+                    score += 20
+
+        for qw in query_words:
+            pat = r"\b" + re.escape(qw) + r"\b"
+            if re.search(pat, name_spaced) or re.search(pat, name_lower):
+                score += 10
+            elif re.search(pat, desc_lower):
+                score += 2
+
+        return score
+
+    @classmethod
     def _skill_matches_query(
+        cls,
         skill: Dict,
         query_lower: str,
         query_words: set,
         laya_matched_names: set,
     ) -> bool:
-        if skill["name"] in laya_matched_names:
-            return True
-        if not query_lower:
-            return False
+        return cls._score_skill_match(skill, query_lower, query_words, laya_matched_names) > 0
 
-        name_lower = skill["name"].lower()
-        desc_lower = skill["description"].lower()
-        if re.search(r"\b" + re.escape(name_lower) + r"\b", query_lower):
-            return True
+    def _ensure_skills_cache_fresh(self) -> List[Dict]:
+        sig = self._compute_skills_signature(SKILLS_DIR)
+        if getattr(self, "_skills_cache", None) is None or sig != getattr(self, "_skills_cache_sig", None):
+            self._skills_cache = self._build_skills_cache()
+            self._skills_cache_sig = sig
+        return self._skills_cache
 
-        for tag in skill.get("tags", []):
-            tag_lower = tag.lower().strip()
-            if tag_lower and tag_lower not in _SKILL_STOPWORDS:
-                if re.search(r"\b" + re.escape(tag_lower) + r"\b", query_lower):
-                    return True
+    def matches_installed_skill_name(self, query: str) -> Optional[str]:
+        """Return the matched installed skill name if the query explicitly invokes or names one."""
+        if not query or not query.strip():
+            return None
 
-        return any(
-            re.search(r"\b" + re.escape(qw) + r"\b", name_lower)
-            or re.search(r"\b" + re.escape(qw) + r"\b", desc_lower)
-            for qw in query_words
-        )
+        skills = self._ensure_skills_cache_fresh()
+        query_lower = query.lower()
+        norm_query = self._normalize_text(query_lower)
+        invoke_prefix = r"(?:dùng|sử dụng|bằng|chạy|gọi|use|using|with|run|call|invoke|skill|kỹ năng)\s+(?:the\s+)?"
+
+        for s in skills:
+            raw_name = str(s.get("name", "")).strip()
+            if not raw_name:
+                continue
+            name_lower = raw_name.lower()
+            name_spaced = self._normalize_text(name_lower)
+            if not name_spaced:
+                continue
+
+            # Multi-word / hyphenated / underscored skills match cleanly anywhere on word boundaries.
+            if " " in name_spaced:
+                if (
+                    re.search(r"\b" + re.escape(name_lower) + r"\b", query_lower)
+                    or re.search(r"\b" + re.escape(name_spaced) + r"\b", norm_query)
+                ):
+                    return raw_name
+            else:
+                # Single-word skills (e.g. "plan", "pdf", "excalidraw") require an invocation cue
+                # to avoid false positives in ordinary prose.
+                if re.search(invoke_prefix + re.escape(name_lower) + r"\b", query_lower):
+                    return raw_name
+
+        return None
 
     def get_level_0_summary(self, query: str = None) -> str:
-        """Returns a summary of all installed active skills for the system prompt, optimized for query relevance."""
-        if getattr(self, "_skills_cache", None) is None:
-            self._skills_cache = self._build_skills_cache()
+        """Returns a ranked summary of installed active skills relevant to the query."""
+        skills_cache = self._ensure_skills_cache_fresh()
 
         laya_matched_names: set = set()
         if query:
@@ -234,23 +328,34 @@ class SkillManager:
                 pass
 
         query_lower = query.lower() if query else ""
+        query_normalized = self._normalize_text(query_lower) if query_lower else ""
         query_words = (
             {w for w in re.findall(r"\w+", query_lower) if len(w) >= 3 and w not in _SKILL_STOPWORDS}
             if query_lower
             else set()
         )
 
-        matched_summaries = []
-        for s in self._skills_cache:
-            if self._skill_matches_query(s, query_lower, query_words, laya_matched_names):
+        scored_matches: List[Tuple[int, str, str]] = []
+        for s in skills_cache:
+            score = self._score_skill_match(
+                s,
+                query_lower,
+                query_words,
+                laya_matched_names,
+                query_normalized=query_normalized,
+            )
+            if score > 0:
                 actions_str = f" [Actions/Scripts: {', '.join(s['actions'])}]" if s.get("actions") else ""
                 loc_str = f"\n  (Location: {s['path']})" if s.get("path") else ""
-                matched_summaries.append(f"- **{s['name']}**: {s['description']}{actions_str}{loc_str}")
+                summary_line = f"- **{s['name']}**: {s['description']}{actions_str}{loc_str}"
+                scored_matches.append((score, s["name"].lower(), summary_line))
 
-        if not matched_summaries:
+        if not scored_matches:
             return ""
+        scored_matches.sort(key=lambda item: (-item[0], item[1]))
+        matched_summaries = [item[2] for item in scored_matches[:5]]
         return "Matched Skills (relevant to your current task; read playbooks with read_skill if needed):\n" + "\n".join(
-            matched_summaries[:5]
+            matched_summaries
         )
 
     def get_structured_skills(self, directory: str) -> List[Dict]:

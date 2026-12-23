@@ -1,14 +1,14 @@
 {
   "crew_id": "translate-book",
   "label": "Translate Book",
-  "description": "Dịch sách hoàn chỉnh (PDF/DOCX/EPUB/Markdown) với từ điển thuật ngữ động (Glossary v2, tự bật khi sách > 10 chunk), dịch song song theo từng batch (mặc định 8 chunk/batch) kèm cập nhật meta-merge giữa các batch, kiểm tra 1:1 & heading, và xuất Markdown/HTML/DOCX/EPUB/PDF qua Pandoc & Calibre.",
+  "description": "Dịch sách hoàn chỉnh (PDF/PDF scan Auto-OCR/DOCX/EPUB/Markdown) với từ điển thuật ngữ động (Glossary v2, tự bật khi sách > 10 chunk), dịch song song theo từng batch (mặc định 8 chunk/batch) kèm cập nhật meta-merge giữa các batch, kiểm tra 1:1 & heading, và xuất Markdown/HTML/DOCX/EPUB/PDF qua Pandoc & Calibre.",
   "tasks": [
     {
       "id": "prepare-request",
       "type": "tool",
       "label": "1. Tạo file cấu hình dịch sách",
       "toolName": "run_skill",
-      "prompt": "translate-book workflow_helper.py write-request --input \"{{input_file*}}\" --target-lang \"{{target_lang|vi|vi,en,zh,ja,ko,fr,de,es}}\" --parser \"{{parser|auto|auto,mineru,marker,docling}}\" --cover \"{{cover_image|}}\"",
+      "prompt": "translate-book workflow_helper.py write-request --input \"{{input_file*}}\" --target-lang \"{{target_lang|vi|vi,en,zh,ja,ko,fr,de,es}}\" --parser \"{{parser|auto|auto,mineru-cloud,gemini-ocr,vision-ocr,mineru,marker,docling}}\" --cover \"{{cover_image|}}\"",
       "x": 80,
       "y": 240,
       "condition": ""
@@ -54,7 +54,8 @@
       "x": 1160,
       "y": 240,
       "toolName": "",
-      "condition": ""
+      "condition": "",
+      "timeoutSeconds": 900
     },
     {
       "id": "translate-title",

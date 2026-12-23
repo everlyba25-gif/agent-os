@@ -580,5 +580,11 @@
     "last_used_at": null,
     "created_at": "2026-10-12T07:54:18.291185",
     "state": "active"
+  },
+  "tutor-mode": {
+    "use_count": 3,
+    "last_used_at": "2026-12-21T06:48:49.674630",
+    "created_at": "2026-12-21T04:28:06.984572",
+    "state": "active"
   }
 }

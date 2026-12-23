@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from langchain_core.messages import SystemMessage
 from langchain_core.prompts import ChatPromptTemplate
 
+from src.agents.cancellation import active_workflow_cancel_var
 from src.agents.harness import HarnessConfig, execution_subfolder
 from src.api.tools import AGENT_TOOLS
 from src.i18n import _
@@ -42,6 +43,7 @@ from .lifecycle import (
 )
 from .node_runner import (
     _execute_subdag_for_item,
+    _resolve_item_placeholders,
     evaluate_router_branches,
     execute_for_each_fanout,
     extract_for_each_items,
@@ -359,7 +361,7 @@ def _execute_dag_workflow(
             try_start_nodes()
             return None
 
-        def _execute_for_each_node(tid: str, t_type: str, resolved_task: dict, upstream_ctx: str) -> Any:
+        def _execute_for_each_node(tid: str, t_type: str, resolved_task: dict, upstream_ctx: str) -> Tuple[Any, List[Dict[str, Any]]]:
             concurrency_limit = int(resolved_task.get("concurrency_limit") or resolved_task.get("max_concurrency") or 5)
             items_to_process = extract_for_each_items(
                 resolved_task,
@@ -367,6 +369,7 @@ def _execute_dag_workflow(
                 upstream_ctx=upstream_ctx,
                 node_results=node_results,
                 adj_in=adj_in,
+                run_workspace_dir=target_temp_dir,
             )
             logger.info(
                 f"[Harness] For-Each node {tid}: processing {len(items_to_process)} items with concurrency_limit={concurrency_limit}"
@@ -378,20 +381,44 @@ def _execute_dag_workflow(
             )
 
             item_steps_lock = threading.Lock()
+            last_db_push = [0.0]
+
+            def _fmt_item_input(it: Any) -> str:
+                if isinstance(it, dict):
+                    if it.get("rel_path"):
+                        return str(it["rel_path"])[:120]
+                    return json.dumps(it, ensure_ascii=False)[:120]
+                return str(it)[:120]
+
             item_steps_state: List[Dict[str, Any]] = [
-                {"tool": f"item_{i + 1}", "input": str(it)[:120], "output": "⏳ Chờ xử lý..."}
+                {"tool": f"item_{i + 1}", "input": _fmt_item_input(it), "output": "⏳ Chờ xử lý..."}
                 for i, it in enumerate(items_to_process)
             ]
+            if item_steps_state:
+                try:
+                    memory_db.update_workflow_node_status(
+                        crew_id, tid, "running", None,
+                        node_type=t_type, steps=json.dumps(item_steps_state, ensure_ascii=False), run_id=run_id,
+                    )
+                    last_db_push[0] = time.monotonic()
+                except Exception as _exc:
+                    logger.debug(f"Suppressed exception in dag_scheduler.py: {_exc}")
 
             def _update_item_progress(idx: int, step_label: str, status_text: str):
+                steps_snapshot: Optional[str] = None
                 with item_steps_lock:
                     if 0 <= idx < len(item_steps_state):
                         item_steps_state[idx]["tool"] = f"item_{idx + 1} · {step_label}"
                         item_steps_state[idx]["output"] = status_text
+                    now = time.monotonic()
+                    if step_label in ("done", "error", "cache", "retrying") or (now - last_db_push[0]) >= 0.4:
+                        last_db_push[0] = now
+                        steps_snapshot = json.dumps(item_steps_state, ensure_ascii=False)
+                if steps_snapshot is not None:
                     try:
                         memory_db.update_workflow_node_status(
                             crew_id, tid, "running", None,
-                            node_type=t_type, steps=json.dumps(item_steps_state, ensure_ascii=False), run_id=run_id,
+                            node_type=t_type, steps=steps_snapshot, run_id=run_id,
                         )
                     except Exception as _exc:
                         logger.debug(f"Suppressed exception in dag_scheduler.py: {_exc}")
@@ -425,15 +452,26 @@ def _execute_dag_workflow(
                         raise
 
                 if callable(resolved_task.get("worker_func")):
-                    return resolved_task["worker_func"](item)
+                    _update_item_progress(idx, "worker", "⏳ Đang xử lý...")
+                    try:
+                        res = resolved_task["worker_func"](item)
+                        _update_item_progress(idx, "done", "✓ Hoàn tất")
+                        return res
+                    except Exception as w_err:
+                        _update_item_progress(idx, "error", f"❌ Lỗi: {str(w_err)[:160]}")
+                        raise
 
                 tool_name = resolved_task.get("toolName")
                 if tool_name:
                     tool_func = next((t for t in AGENT_TOOLS if t.name == tool_name), None)
                     if not tool_func:
+                        _update_item_progress(idx, "error", f"❌ Tool '{tool_name}' not found")
                         raise RuntimeError(f"Tool '{tool_name}' not found in AGENT_TOOLS.")
-                    if isinstance(item, dict):
-                        t_input: Any = dict(item)
+                    if tool_name == "read_file":
+                        target_fp = item.get("path") or item.get("file_path") if isinstance(item, dict) else item
+                        t_input: Any = {"file_path": str(target_fp)}
+                    elif isinstance(item, dict):
+                        t_input = dict(item)
                     elif isinstance(item, str) and item.strip().startswith("{"):
                         try:
                             t_input = json.loads(item)
@@ -441,8 +479,6 @@ def _execute_dag_workflow(
                             t_input = item
                     elif tool_name == "web_search":
                         t_input = {"query": str(item)}
-                    elif tool_name == "read_file":
-                        t_input = {"file_path": str(item)}
                     elif tool_name == "run_skill" and isinstance(item, str):
                         parts = item.strip().split(" ", 2)
                         t_input = {
@@ -452,12 +488,20 @@ def _execute_dag_workflow(
                         }
                     else:
                         t_input = item
-                    return tool_func.invoke(t_input)
+                    _update_item_progress(idx, tool_name, f"⏳ {tool_name}...")
+                    try:
+                        res = tool_func.invoke(t_input)
+                        _update_item_progress(idx, "done", "✓ Hoàn tất")
+                        return res
+                    except Exception as t_err:
+                        _update_item_progress(idx, "error", f"❌ Lỗi: {str(t_err)[:160]}")
+                        raise
 
                 raw_prompt = resolved_task.get("item_prompt") or resolved_task.get("prompt") or ""
                 if raw_prompt:
                     item_str = json.dumps(item, ensure_ascii=False) if isinstance(item, (dict, list)) else str(item)
-                    templated_prompt = str(raw_prompt).replace("{{item}}", item_str).replace("{item}", item_str)
+                    templated_prompt = str(_resolve_item_placeholders(raw_prompt, item, state_container, item_idx=idx))
+                    _update_item_progress(idx, "agent", "⏳ AI đang xử lý...")
                     try:
                         from src.agents.runner import execute_runner_with_fallbacks
 
@@ -465,8 +509,8 @@ def _execute_dag_workflow(
                         dag_config = HarnessConfig(
                             surface=node_prof,
                             tools=get_tools_for_role(t_type, subfolder=crew_id),
-                            max_iterations=4,
-                            max_execution_time=60,
+                            max_iterations=int(resolved_task.get("max_iterations") or 4),
+                            max_execution_time=int(resolved_task.get("max_execution_time") or 60),
                         )
                         prompt_tpl = ChatPromptTemplate.from_messages([
                             SystemMessage(content=f"You are a worker processing batch item: {item_str}"),
@@ -483,25 +527,79 @@ def _execute_dag_workflow(
                             profile_name=node_prof,
                             is_async=False,
                         )
+                        _update_item_progress(idx, "done", "✓ Hoàn tất")
                         return res.get("output", templated_prompt)
                     except Exception as agent_err:
                         logger.debug(f"[ForEach] LLM runner execution skipped/failed: {agent_err}")
-                        if "{{item}}" in str(raw_prompt) or "{item}" in str(raw_prompt):
+                        if "{{item}}" in str(raw_prompt) or "{item}" in str(raw_prompt) or "{{item." in str(raw_prompt):
+                            _update_item_progress(idx, "done", "✓ Hoàn tất")
                             return templated_prompt
+                        _update_item_progress(idx, "error", f"❌ Lỗi: {str(agent_err)[:160]}")
                         raise
 
+                _update_item_progress(idx, "done", "✓ Hoàn tất")
                 return item
 
             fail_fast = bool(resolved_task.get("fail_fast", False))
-            return execute_for_each_fanout(
-                items=list(enumerate(items_to_process)),
+            rate_limit_rpm = resolved_task.get("rate_limit_rpm")
+            rate_limit_tpm = resolved_task.get("rate_limit_tpm")
+            min_concurrency = int(resolved_task.get("min_concurrency", 1))
+            item_max_retries = int(resolved_task.get("item_max_retries") or 0)
+            item_backoff_factor = float(resolved_task.get("item_backoff_factor") or 2.0)
+            raw_batch_size = int(resolved_task.get("batch_size") or 0)
+
+            def _on_item_retry(idx: int, attempt: int, exc: Exception) -> None:
+                _update_item_progress(
+                    idx, "retrying", f"🔄 Thử lại ({attempt}/{item_max_retries}): {str(exc)[:100]}"
+                )
+
+            indexed_items = list(enumerate(items_to_process))
+            if raw_batch_size > 0 and raw_batch_size < len(indexed_items):
+                all_results: List[Any] = []
+                total_waves = (len(indexed_items) + raw_batch_size - 1) // raw_batch_size
+                for w_idx, start in enumerate(range(0, len(indexed_items), raw_batch_size), start=1):
+                    if cancel_evt and cancel_evt.is_set():
+                        raise RuntimeError("Workflow execution was cancelled by user.")
+                    wave_slice = indexed_items[start : start + raw_batch_size]
+                    publish_sse_safe(
+                        run_id,
+                        "batch_wave",
+                        {"node_id": tid, "wave": w_idx, "total_waves": total_waves, "wave_size": len(wave_slice)},
+                    )
+                    wave_res = execute_for_each_fanout(
+                        items=wave_slice,
+                        worker_func=lambda pair: _for_each_worker_indexed(pair[0], pair[1]),
+                        max_concurrency=concurrency_limit,
+                        return_exceptions=(not fail_fast),
+                        rate_limit_rpm=rate_limit_rpm,
+                        rate_limit_tpm=rate_limit_tpm,
+                        min_concurrency=min_concurrency,
+                        limiter_name=f"for_each_{tid}",
+                        item_max_retries=item_max_retries,
+                        item_backoff_factor=item_backoff_factor,
+                        on_item_retry=_on_item_retry,
+                    )
+                    all_results.extend(wave_res)
+                return all_results, item_steps_state
+
+            all_results = execute_for_each_fanout(
+                items=indexed_items,
                 worker_func=lambda pair: _for_each_worker_indexed(pair[0], pair[1]),
                 max_concurrency=concurrency_limit,
                 return_exceptions=(not fail_fast),
+                rate_limit_rpm=rate_limit_rpm,
+                rate_limit_tpm=rate_limit_tpm,
+                min_concurrency=min_concurrency,
+                limiter_name=f"for_each_{tid}",
+                item_max_retries=item_max_retries,
+                item_backoff_factor=item_backoff_factor,
+                on_item_retry=_on_item_retry,
             )
+            return all_results, item_steps_state
 
         def run_single_task(task: dict):
             task_token = execution_subfolder.set(workflow_subfolder)
+            cancel_token = active_workflow_cancel_var.set(cancel_evt)
             tid = task["id"]
             t_type = task.get("type", "agent")
             start_time = time.monotonic()
@@ -512,6 +610,7 @@ def _execute_dag_workflow(
                     node_status[tid] = "aborted"
                 memory_db.update_workflow_node_status(crew_id, tid, "aborted", "Workflow cancelled by user", run_id=run_id)
                 check_finished()
+                active_workflow_cancel_var.reset(cancel_token)
                 execution_subfolder.reset(task_token)
                 return
 
@@ -595,8 +694,22 @@ def _execute_dag_workflow(
 
                     output_val = execute_with_node_retry(_invoke_tool, max_retries=int(task.get("max_retries") or 3), on_retry=on_node_retry)
 
-                elif t_type == "for_each":
-                    output_val = _execute_for_each_node(tid, t_type, resolved_task, upstream_ctx)
+                elif t_type in ("for_each", "batch"):
+                    output_val, final_item_steps = _execute_for_each_node(tid, t_type, resolved_task, upstream_ctx)
+                    node_steps = json.dumps(final_item_steps, ensure_ascii=False)
+                    if output_art:
+                        dest_path = output_art if os.path.isabs(output_art) else os.path.join(target_temp_dir, output_art)
+                        if not os.path.exists(dest_path):
+                            try:
+                                os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
+                                with open(dest_path, "w", encoding="utf-8") as f_out:
+                                    f_out.write(
+                                        json.dumps(output_val, ensure_ascii=False, indent=2)
+                                        if isinstance(output_val, (dict, list))
+                                        else str(output_val)
+                                    )
+                            except Exception as save_err:
+                                logger.warning(f"[Harness] Could not persist for_each output artifact {dest_path}: {save_err}")
 
                 else:
                     from src.agents.runner import execute_runner_with_fallbacks
@@ -623,7 +736,7 @@ def _execute_dag_workflow(
                             input_text=input_text_full,
                             chat_history=[],
                             callbacks=[cb_handler],
-                            session_id=f"dag_{crew_id}_{tid}",
+                            session_id=f"dag_{crew_id}_{run_id}_{tid}_{uuid.uuid4().hex[:6]}",
                             profile_name=node_prof,
                             is_async=False,
                             on_fallback=_on_wf_fallback,
@@ -754,6 +867,7 @@ def _execute_dag_workflow(
                 check_finished()
                 return
             finally:
+                active_workflow_cancel_var.reset(cancel_token)
                 execution_subfolder.reset(task_token)
 
             try_start_nodes()
@@ -784,6 +898,8 @@ def _execute_dag_workflow(
         )
         if not completed:
             logger.error(f"[Harness] Global workflow timeout reached (base={base_timeout}s, max={max_total_timeout}s) for crew={crew_id}. Terminating remaining nodes.")
+            if cancel_evt:
+                cancel_evt.set()
             with lock:
                 for t in tasks:
                     tid = t["id"]

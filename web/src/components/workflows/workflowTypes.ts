@@ -132,6 +132,71 @@ export function parseWorkflowSteps(rawSteps: unknown): any[] {
   }
 }
 
+export interface ForEachProgressInfo {
+  total: number;
+  done: number;
+  error: number;
+  running: number;
+  pending: number;
+  pct: number;
+  label?: string;
+}
+
+export function parseForEachProgress(steps: unknown): ForEachProgressInfo | null {
+  const list = Array.isArray(steps) ? steps : parseWorkflowSteps(steps);
+  if (!list || list.length === 0) return null;
+
+  const itemSteps = list.filter((s) => /^item_\d+/.test(String(s?.tool || '')));
+  if (itemSteps.length > 0) {
+    let done = 0;
+    let error = 0;
+    let running = 0;
+    let pending = 0;
+    for (const s of itemSteps) {
+      const toolStr = String(s?.tool || '');
+      const outStr = String(s?.output || '');
+      if (toolStr.endsWith('· done') || toolStr.endsWith('· cache') || outStr.startsWith('✓') || outStr.startsWith('⏭')) {
+        done += 1;
+      } else if (toolStr.endsWith('· error') || outStr.startsWith('❌')) {
+        error += 1;
+      } else if (outStr.includes('Chờ xử lý')) {
+        pending += 1;
+      } else {
+        running += 1;
+      }
+    }
+    const total = itemSteps.length;
+    const pct = total > 0 ? Math.min(100, Math.round(((done + error) / total) * 100)) : 0;
+    return { total, done, error, running, pending, pct };
+  }
+
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const text = `${String(list[i]?.tool || '')} ${String(list[i]?.output || '')}`;
+    const m = text.match(
+      /(\d+)\s*\/\s*(\d+)\s*(?:chunks?|items?|mục|files?)\s*(?:\((\d+)%\))?|(\d+)\s*\/\s*(\d+)\s*\((\d+)%\)/i
+    );
+    if (m && text.includes('%')) {
+      const done = parseInt(m[1] ?? m[4], 10);
+      const total = parseInt(m[2] ?? m[5], 10);
+      const pctRaw = m[3] ?? m[6];
+      const pct = pctRaw ? parseInt(pctRaw, 10) : total > 0 ? Math.round((done / total) * 100) : 0;
+      if (total > 0) {
+        return {
+          total,
+          done,
+          error: 0,
+          running: Math.max(0, total - done),
+          pending: 0,
+          pct: Math.min(100, pct),
+          label: String(list[i]?.tool || '').trim(),
+        };
+      }
+    }
+  }
+
+  return null;
+}
+
 export interface RunVarSchemaItem {
   type?: string;
   label?: string;

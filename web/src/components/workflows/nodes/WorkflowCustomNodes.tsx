@@ -767,5 +767,7 @@ export const workflowCustomNodeTypes = {
   agent: AgentNode,
   tool: ToolNode,
   router: RouterNode,
+  for_each: AgentNode,
+  batch: AgentNode,
   output: OutputNode,
 };

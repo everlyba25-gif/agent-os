@@ -19,7 +19,7 @@ export interface CanvasPayload {
   notes?: string;
   status?: 'pending' | 'approved' | 'declined';
   artifactPath?: string;
-  artifactType?: 'markdown' | 'image' | 'code' | 'json';
+  artifactType?: 'markdown' | 'image' | 'code' | 'json' | 'html';
 }
 
 export interface CanvasContextType {

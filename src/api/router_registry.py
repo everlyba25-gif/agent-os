@@ -27,6 +27,9 @@ from src.api.compute_router import compute_router
 from src.api.sandbox_router import sandbox_router
 from src.api.learning_router import learning_router
 from src.api.workforce_router import workforce_router
+from src.api.audit_router import audit_router
+from src.api.approvals_router import approvals_router
+from src.api.needs_you_router import needs_you_router
 
 # (router, tag_v1, require_auth)
 DOMAIN_ROUTER_SPECS = [
@@ -51,6 +54,9 @@ DOMAIN_ROUTER_SPECS = [
     (documents_router, "Documents V1", True),
     (employees_router, "Employees V1", True),
     (patterns_router, "Patterns V1", True),
+    (audit_router, "Audit V1", True),
+    (approvals_router, "Approvals Policy V1", True),
+    (needs_you_router, "Needs You V1", True),
     (crews_router, "Crews V1", False),
 ]
 

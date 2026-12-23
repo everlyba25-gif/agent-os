@@ -380,7 +380,18 @@ def main():
         os.makedirs(out_dir, exist_ok=True)
 
     yt_id = extract_youtube_id(args.video)
-    local_video = "" if yt_id else os.path.basename(args.video) if args.video else ""
+    if yt_id:
+        local_video = ""
+    elif args.video:
+        candidate = os.path.basename(args.video)
+        if os.path.exists(os.path.join(out_dir, candidate)):
+            local_video = candidate
+        elif os.path.exists(os.path.join(out_dir, "dubbing_input.mp4")):
+            local_video = "dubbing_input.mp4"
+        else:
+            local_video = candidate
+    else:
+        local_video = "dubbing_input.mp4" if os.path.exists(os.path.join(out_dir, "dubbing_input.mp4")) else ""
     audio_rel = os.path.basename(args.audio)
     subtitles = build_bilingual_subtitles(args.en_sub, args.vi_sub)
 

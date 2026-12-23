@@ -623,6 +623,12 @@ def merge_markdown_files(temp_dir):
             merged_content += content + "\n\n"
 
     try:
+        from math_normalize import normalize_latex_math
+        merged_content = normalize_latex_math(merged_content)
+    except Exception:
+        pass
+
+    try:
         with open(output_md, 'w', encoding='utf-8') as f:
             f.write(merged_content)
         file_size = os.path.getsize(output_md)

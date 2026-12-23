@@ -1,20 +1,210 @@
 from __future__ import annotations
 import os
+import re
 import json
 import logging
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Body
 from pydantic import BaseModel
 
 from src.memory.db import memory_db
 from src.agents.scheduler import load_cron_tasks, _execute_cron_job, cancel_cron_task
 from src.utils.text_utils import parse_llm_json
+from src.safety.policy_gateway import ActionContext, evaluate_action
 
 logger = logging.getLogger(__name__)
 
 cron_router = APIRouter(tags=["Cron"])
+
+MIN_ROUTINE_INTERVAL_MINUTES = 15
+MAX_ENABLED_ROUTINES = 20
+FATIGUE_FAILURE_LIMIT = 10
+
+
+def _get_cron_conn():
+    return memory_db.get_connection() if hasattr(memory_db, "get_connection") else memory_db.conn
+
+
+def validate_routine_schedule_floor(
+    cron_expression: Optional[str],
+    schedule_kind: str = "cron",
+    schedule_interval_minutes: Optional[int] = None,
+) -> Optional[str]:
+    """Returns an error message if the schedule runs more often than every 15 minutes."""
+    if schedule_kind == "interval" and schedule_interval_minutes is not None:
+        if schedule_interval_minutes < MIN_ROUTINE_INTERVAL_MINUTES:
+            return f"Routine cannot run more often than every {MIN_ROUTINE_INTERVAL_MINUTES} minutes."
+    expr = (cron_expression or "").strip()
+    if expr and schedule_kind == "cron":
+        parts = expr.split()
+        if len(parts) >= 1:
+            minute_field = parts[0]
+            if minute_field == "*":
+                return f"Routine cannot run every minute (minimum interval is {MIN_ROUTINE_INTERVAL_MINUTES} minutes)."
+            m_step = re.match(r"^\*/(\d+)$", minute_field)
+            if m_step and int(m_step.group(1)) < MIN_ROUTINE_INTERVAL_MINUTES:
+                return f"Routine cannot run every {m_step.group(1)} minutes (minimum interval is {MIN_ROUTINE_INTERVAL_MINUTES} minutes)."
+    return None
+
+
+def check_enabled_routine_cap(conn: Any, exclude_id: Optional[int] = None) -> Optional[str]:
+    """Returns an error message if enabling another routine would exceed the 20-enabled cap."""
+    if exclude_id is not None:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM cron_tasks WHERE id != 0 AND id != ? AND status = 'active'",
+            (exclude_id,),
+        ).fetchone()
+    else:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM cron_tasks WHERE id != 0 AND status = 'active'"
+        ).fetchone()
+    count = int(row[0]) if row else 0
+    if count >= MAX_ENABLED_ROUTINES:
+        return f"Maximum of {MAX_ENABLED_ROUTINES} enabled routines reached. Pause an existing routine first."
+    return None
+
+
+def record_routine_outcome(conn: Any, task_id: int, success: bool) -> Dict[str, Any]:
+    """
+    Applies the OpenBot fatigue rule:
+      - Success resets consecutive_failures to 0.
+      - Failure increments consecutive_failures; at 10 in a row, auto-pauses the routine.
+    """
+    if success:
+        conn.execute(
+            "UPDATE cron_tasks SET consecutive_failures = 0 WHERE id = ?",
+            (task_id,),
+        )
+        conn.commit()
+        return {"task_id": task_id, "consecutive_failures": 0, "auto_paused": False}
+
+    row = conn.execute(
+        "SELECT consecutive_failures, status FROM cron_tasks WHERE id = ?",
+        (task_id,),
+    ).fetchone()
+    prev = int(row[0] or 0) if row else 0
+    new_count = prev + 1
+    auto_paused = new_count >= FATIGUE_FAILURE_LIMIT
+    if auto_paused:
+        conn.execute(
+            "UPDATE cron_tasks SET consecutive_failures = ?, status = 'paused' WHERE id = ?",
+            (new_count, task_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE cron_tasks SET consecutive_failures = ? WHERE id = ?",
+            (new_count, task_id),
+        )
+    conn.commit()
+    return {
+        "task_id": task_id,
+        "consecutive_failures": new_count,
+        "auto_paused": auto_paused,
+        "status": "paused" if auto_paused else (row[1] if row else "active"),
+    }
+
+
+def parse_routine_sentence(sentence: str) -> Dict[str, Any]:
+    """
+    Deterministic, read-only natural-language parser for the Routine Box.
+    Returns outcome: 'ready' | 'needsMore' | 'refused' | 'notRoutine' (writes nothing to DB).
+    """
+    raw = (sentence or "").strip()
+    if len(raw) < 6:
+        return {"outcome": "notRoutine", "detail": "Sentence is too short to describe a routine."}
+    if len(raw) > 2000:
+        return {"outcome": "refused", "detail": "Routine description exceeds 2,000 characters."}
+
+    low = raw.lower()
+
+    # Detect explicit <15m interval requests and refuse immediately (never silently shift times)
+    m_min_en = re.search(r"every\s+(\d+)\s*min", low)
+    m_min_vi = re.search(r"mỗi\s+(\d+)\s*phút", low)
+    if "every minute" in low or "mỗi phút" in low:
+        return {
+            "outcome": "refused",
+            "detail": f"Routines cannot run more often than every {MIN_ROUTINE_INTERVAL_MINUTES} minutes.",
+            "fix": None,
+        }
+    if m_min_en and int(m_min_en.group(1)) < MIN_ROUTINE_INTERVAL_MINUTES:
+        return {
+            "outcome": "refused",
+            "detail": f"Cannot run every {m_min_en.group(1)} minutes (minimum is {MIN_ROUTINE_INTERVAL_MINUTES} minutes).",
+            "fix": None,
+        }
+    if m_min_vi and int(m_min_vi.group(1)) < MIN_ROUTINE_INTERVAL_MINUTES:
+        return {
+            "outcome": "refused",
+            "detail": f"Không thể chạy mỗi {m_min_vi.group(1)} phút (tối thiểu là {MIN_ROUTINE_INTERVAL_MINUTES} phút).",
+            "fix": None,
+        }
+
+    # Determine if sentence looks like a scheduled/event routine
+    has_schedule_word = any(
+        w in low for w in (
+            "every ", "daily", "weekday", "weekly", "hourly", "monday", "tuesday",
+            "wednesday", "thursday", "friday", "mỗi ", "hàng ngày", "hàng tuần",
+            "thứ 2", "thứ hai", "sáng ", "each day",
+        )
+    )
+    has_event_word = any(w in low for w in ("when ", "khi có", "whenever "))
+    does_mode = "tell_only" if any(w in low for w in ("only tell", "chỉ báo", "chỉ thông báo", "alert me", "notify me when")) else "act"
+
+    # Extract hour if present (e.g. "9am", "at 9", "lúc 9h", "08:30")
+    hour, minute = 9, 0
+    m_time = re.search(r"(?:at|lúc)\s*(\d{1,2})(?::(\d{2})|h(\d{2})?)?", low)
+    if m_time:
+        hour = max(0, min(23, int(m_time.group(1))))
+        minute = int(m_time.group(2) or m_time.group(3) or 0)
+        minute = max(0, min(59, minute))
+
+    if has_event_word and not has_schedule_word:
+        return {
+            "outcome": "needsMore",
+            "missing": "event",
+            "detail": "Choose which app event should trigger this routine.",
+            "draft": {"what": raw, "does": does_mode, "starts": "event", "until": "stopped"},
+        }
+
+    if not has_schedule_word:
+        return {
+            "outcome": "notRoutine",
+            "detail": "Couldn't read that as a routine. Mention when it should run (e.g. 'Every weekday at 9am').",
+        }
+
+    # Build cron expression
+    if "hourly" in low or "mỗi giờ" in low:
+        cron_expr = "0 * * * *"
+        starts_label = "Every hour"
+    elif "weekday" in low or "ngày trong tuần" in low:
+        cron_expr = f"{minute} {hour} * * 1-5"
+        starts_label = f"Weekdays at {hour:02d}:{minute:02d}"
+    elif "monday" in low or "thứ 2" in low or "thứ hai" in low:
+        cron_expr = f"{minute} {hour} * * 1"
+        starts_label = f"Every Monday at {hour:02d}:{minute:02d}"
+    elif "weekly" in low or "hàng tuần" in low:
+        cron_expr = f"{minute} {hour} * * 1"
+        starts_label = f"Weekly at {hour:02d}:{minute:02d}"
+    else:
+        cron_expr = f"{minute} {hour} * * *"
+        starts_label = f"Daily at {hour:02d}:{minute:02d}"
+
+    until_mode = "when_met" if ("until " in low or "cho đến khi" in low) else "stopped"
+    title = raw[:60].strip()
+    return {
+        "outcome": "ready",
+        "draft": {
+            "title": title,
+            "what": raw,
+            "starts": starts_label,
+            "cron_expression": cron_expr,
+            "does": does_mode,
+            "until": until_mode,
+            "is_draft": True,
+        },
+    }
 
 
 class CronCreateRequest(BaseModel):
@@ -51,6 +241,18 @@ async def get_cron_tasks():
 
 @cron_router.post("/cron")
 async def create_cron_endpoint(req: CronCreateRequest):
+    floor_err = validate_routine_schedule_floor(
+        req.cron_expression, req.schedule_kind, req.schedule_interval_minutes
+    )
+    if floor_err:
+        raise HTTPException(status_code=400, detail=floor_err)
+
+    conn = _get_cron_conn()
+    if conn is not None:
+        cap_err = check_enabled_routine_cap(conn)
+        if cap_err:
+            raise HTTPException(status_code=400, detail=cap_err)
+
     try:
         task_id = memory_db.add_cron_task(
             cron_expression=req.cron_expression or "0 9 * * *",
@@ -73,6 +275,57 @@ async def create_cron_endpoint(req: CronCreateRequest):
         return {"status": "ok", "id": task_id}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@cron_router.post("/cron/parse")
+async def parse_cron_sentence_endpoint(payload: Dict[str, Any] = Body(...)):
+    """Read-only NL parser for the Routine Box (never writes to DB)."""
+    sentence = str(payload.get("sentence") or payload.get("prompt") or "")
+    return parse_routine_sentence(sentence)
+
+
+@cron_router.post("/cron/{id}/test")
+async def test_cron_routine_endpoint(id: int, payload: Dict[str, Any] = Body(default={})):
+    """
+    Runs a safe dry-run test of a routine. When simulate_writes=True (default),
+    write actions are evaluated by ActionPolicyGateway and returned as simulated
+    without executing real side effects.
+    """
+    tasks = memory_db.get_all_cron_tasks()
+    task = next((t for t in tasks if t["id"] == id), None)
+    if not task:
+        raise HTTPException(status_code=404, detail="Cron task not found")
+
+    simulate_writes = bool(payload.get("simulate_writes", True))
+    tool_name = str(payload.get("preview_tool") or "write_file")
+    dec = evaluate_action(
+        ActionContext(
+            tool_name=tool_name,
+            args={"title": task.get("title", ""), "description": task.get("description", "")},
+            initiator_kind="routine",
+            initiator_id=str(id),
+            simulate_writes=simulate_writes,
+        )
+    )
+
+    conn = _get_cron_conn()
+    if conn is not None:
+        conn.execute(
+            "UPDATE cron_tasks SET last_simulated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (id,),
+        )
+        conn.commit()
+
+    return {
+        "status": "simulated" if simulate_writes else "checked",
+        "task_id": id,
+        "title": task.get("title"),
+        "simulate_writes": simulate_writes,
+        "simulated_writes": [
+            {"tool": tool_name, "outcome": dec.outcome, "reason": dec.reason}
+        ] if simulate_writes else [],
+        "policy_decision": dec.to_dict(),
+    }
 
 
 @cron_router.put("/cron/{id}")

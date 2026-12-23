@@ -501,8 +501,16 @@ def cmd_translate_batches(args: argparse.Namespace) -> None:
         custom_instructions=args.custom_instructions,
     )
     print(json.dumps(result, ensure_ascii=False))
-    if result.get("failed_chunks") and result.get("translated_count", 0) == 0 and result.get("cached_count", 0) == 0:
-        raise RuntimeError(f"All chunks failed in translate-batches: {result['failed_chunks']}")
+    failed_map = result.get("failed_chunks") or {}
+    if failed_map:
+        total_attempted = int(result.get("translated_count", 0)) + len(failed_map)
+        failure_threshold = max(5, int(total_attempted * 0.25))
+        if (result.get("translated_count", 0) == 0 and result.get("cached_count", 0) == 0) or len(failed_map) > failure_threshold:
+            sample_errs = list(dict.fromkeys(str(v)[:200] for v in failed_map.values()))[:3]
+            raise RuntimeError(
+                f"Translation failed for {len(failed_map)}/{total_attempted} chunks "
+                f"(sample errors: {sample_errs})"
+            )
 
 
 def main() -> None:
@@ -579,8 +587,8 @@ def main() -> None:
     p_tm.add_argument("--temp-dir", default="")
     p_tm.add_argument("--target-lang", default="")
     p_tm.add_argument("--batch-size", type=int, default=8)
-    p_tm.add_argument("--concurrency", type=int, default=4)
-    p_tm.add_argument("--max-execution-time", type=int, default=240)
+    p_tm.add_argument("--concurrency", type=int, default=8)
+    p_tm.add_argument("--max-execution-time", type=int, default=300)
     p_tm.add_argument("--max-attempts", type=int, default=2)
     p_tm.add_argument("--custom-instructions", default="")
     p_tm.set_defaults(func=cmd_translate_batches)
@@ -590,4 +598,16 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except SystemExit:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        raise
+    except Exception:
+        sys.stderr.flush()
+        raise
+    # Avoid _Py_Finalize deadlocking on timed-out ThreadPoolExecutor stragglers when CLI work is done
+    os._exit(0)

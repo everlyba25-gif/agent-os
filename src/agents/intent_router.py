@@ -109,14 +109,25 @@ async def classify_intent(message: str) -> IntentClassification:
         )
 
     # 5. Natural Action-Oriented Objective Intent (Tầng 1 & Tầng 4)
+    # Dynamically avoid hijacking any installed skill invocation (e.g. "tutor mode",
+    # "architecture diagram", "dùng excalidraw") or explanatory query into Team Workspace.
+    is_explicit_skill_request = bool(re.search(r"\b(?:skill|kỹ năng)\b", msg))
+    if not is_explicit_skill_request:
+        try:
+            from src.skills.manager import skill_manager
+
+            is_explicit_skill_request = skill_manager.matches_installed_skill_name(message) is not None
+        except Exception:
+            pass
+
     informational_patterns = [
         r"^(?:là gì|thế nào|tại sao|như thế nào|giải thích|how to|what is|why|who is)",
         r"(?:là gì\?|thế nào\?|tại sao\?)$",
-        r"^(?:hôm nay|thời tiết|chào|hello|hi|xin chào)\b"
+        r"^(?:hôm nay|thời tiết|chào|hello|hi|xin chào)\b",
     ]
     is_informational = any(re.search(p, msg) for p in informational_patterns)
 
-    if not is_informational:
+    if not is_informational and not is_explicit_skill_request:
         action_patterns = [
             "lập kế hoạch", "thiết kế kiến trúc", "triển khai hệ thống", "xây dựng hệ thống",
             "xây dựng quy trình", "khảo sát và đánh giá", "nghiên cứu và đề xuất",
@@ -125,11 +136,11 @@ async def classify_intent(message: str) -> IntentClassification:
             "thiết kế mfa", "thiết kế rbac", "khảo sát đối thủ", "so sánh công nghệ"
         ]
         has_action = any(k in msg for k in action_patterns)
-        if has_action or len(message.strip().split()) >= 8:
+        if has_action:
             from src.agents.collaboration.goal_delegator import classify_and_route_crew_goal
             routing = classify_and_route_crew_goal(message)
-            # Tầng 1 Gate: Confidence >= 0.35 qualifies for Team Delegation
-            if routing["confidence"] >= 0.35:
+            # Require meaningful routing confidence before classifying as implicit Team Delegation.
+            if routing["confidence"] >= 0.55:
                 return IntentClassification(
                     category=IntentCategory.DELEGATE_TEAM,
                     target_entity=routing["crew_id"],

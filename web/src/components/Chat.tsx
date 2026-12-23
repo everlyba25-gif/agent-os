@@ -36,10 +36,14 @@ import {
   ChevronDown,
   Loader2,
   CheckCircle2,
-  Clock
+  Clock,
+  Maximize2,
+  Minimize2,
+  Globe
 } from 'lucide-react';
 import { isTechnicalAgent } from '../utils/agent-roles';
 import { useCanvas } from '../context/CanvasContext';
+import HtmlPreviewFrame, { isHtmlOrSvgPath } from './workspace/HtmlPreviewFrame';
 import { useVoiceCall } from '../hooks/useVoiceCall';
 import { CallViewModal } from './CallViewModal';
 import { TakeoverModal } from './TakeoverModal';
@@ -341,6 +345,7 @@ export default function Chat({
     loading: false,
     error: null,
   });
+  const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false);
 
   // Living Canvas Context integration
   const {
@@ -471,7 +476,9 @@ export default function Chat({
         const data = await res.json();
         const fileContent = data.content || '';
         if (openArtifact) {
-          openArtifact(data.path || cleanPath, 'markdown', fileContent);
+          const resolvedPath = data.path || cleanPath;
+          const artifactType = isHtmlOrSvgPath(resolvedPath) ? 'html' : 'markdown';
+          openArtifact(resolvedPath, artifactType, fileContent);
           return;
         }
       }
@@ -518,6 +525,7 @@ export default function Chat({
 
   const closeFilePreview = () => {
     setPreviewFile(prev => ({ ...prev, show: false }));
+    setIsPreviewFullscreen(false);
   };
 
   // Custom modal dialog state
@@ -2237,19 +2245,26 @@ export default function Chat({
       </div>
 
       {/* Slide-over Right Panel for File Viewer */}
-      {previewFile.show && (
+      {previewFile.show && (() => {
+        const isPreviewHtml = isHtmlOrSvgPath(previewFile.filename || previewFile.path);
+        return (
         <div style={{
-          width: '500px',
-          minWidth: '360px',
-          maxWidth: '50vw',
-          borderLeft: '1px solid var(--border-color)',
+          width: isPreviewFullscreen ? '100vw' : '500px',
+          minWidth: isPreviewFullscreen ? '100vw' : '360px',
+          maxWidth: isPreviewFullscreen ? '100vw' : '50vw',
+          borderLeft: isPreviewFullscreen ? 'none' : '1px solid var(--border-color)',
           background: 'var(--panel-bg, #ffffff)',
           display: 'flex',
           flexDirection: 'column',
-          height: '100%',
-          boxShadow: '-4px 0 16px rgba(0, 0, 0, 0.08)',
-          zIndex: 150,
-          transition: 'all 0.3s ease'
+          height: isPreviewFullscreen ? '100vh' : '100%',
+          position: isPreviewFullscreen ? 'fixed' : 'relative',
+          top: isPreviewFullscreen ? 0 : 'auto',
+          left: isPreviewFullscreen ? 0 : 'auto',
+          right: isPreviewFullscreen ? 0 : 'auto',
+          bottom: isPreviewFullscreen ? 0 : 'auto',
+          boxShadow: isPreviewFullscreen ? 'none' : '-4px 0 16px rgba(0, 0, 0, 0.08)',
+          zIndex: isPreviewFullscreen ? 300 : 150,
+          transition: 'all 0.2s ease'
         }}>
           {/* Panel Header */}
           <div style={{
@@ -2261,58 +2276,88 @@ export default function Chat({
             background: 'var(--header-bg, #f6f8fa)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
-              <FileText size={18} style={{ color: 'var(--accent-color)' }} />
-              <span 
+              {isPreviewHtml ? (
+                <Globe size={18} style={{ color: '#0284c7', flexShrink: 0 }} />
+              ) : (
+                <FileText size={18} style={{ color: 'var(--accent-color)', flexShrink: 0 }} />
+              )}
+              <span
                 style={{ fontWeight: 600, fontSize: '0.95rem', color: 'var(--text-primary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}
                 title={previewFile.path}
               >
                 {previewFile.filename}
               </span>
             </div>
-            <button
-              onClick={closeFilePreview}
-              title="Đóng (X)"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-secondary)',
-                fontSize: '1.2rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                padding: '4px 8px',
-                borderRadius: '6px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'background 0.2s ease'
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(200,200,200,0.2)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
-              ✕
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+              <button
+                onClick={() => setIsPreviewFullscreen(prev => !prev)}
+                title={isPreviewFullscreen ? 'Thu nhỏ lại' : 'Phóng to toàn màn hình'}
+                aria-label={isPreviewFullscreen ? 'Thu nhỏ xem trước' : 'Phóng to toàn màn hình'}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '6px',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'background 0.2s ease'
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(200,200,200,0.2)')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                {isPreviewFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              </button>
+              <button
+                onClick={closeFilePreview}
+                title="Đóng (X)"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--text-secondary)',
+                  fontSize: '1.2rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  transition: 'background 0.2s ease'
+                }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(200,200,200,0.2)')}
+                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* Panel Sub-header: Path info */}
-          <div style={{
-            padding: '6px 16px',
-            fontSize: '0.8rem',
-            color: 'var(--text-secondary)',
-            borderBottom: '1px solid var(--border-color)',
-            background: 'var(--bg-color)',
-            fontFamily: 'monospace',
-            textOverflow: 'ellipsis',
-            overflow: 'hidden',
-            whiteSpace: 'nowrap'
-          }}>
-            {previewFile.path}
-          </div>
+          {!isPreviewHtml && (
+            <div style={{
+              padding: '6px 16px',
+              fontSize: '0.8rem',
+              color: 'var(--text-secondary)',
+              borderBottom: '1px solid var(--border-color)',
+              background: 'var(--bg-color)',
+              fontFamily: 'monospace',
+              textOverflow: 'ellipsis',
+              overflow: 'hidden',
+              whiteSpace: 'nowrap'
+            }}>
+              {previewFile.path}
+            </div>
+          )}
 
           {/* Panel Content Body */}
           <div style={{
             flex: 1,
-            overflowY: 'auto',
-            padding: '16px',
+            minHeight: 0,
+            overflowY: isPreviewHtml ? 'hidden' : 'auto',
+            padding: isPreviewHtml && !previewFile.loading && !previewFile.error ? 0 : '16px',
             fontSize: '0.9rem',
             lineHeight: 1.6,
             color: 'var(--text-primary)'
@@ -2326,6 +2371,12 @@ export default function Chat({
               <div style={{ color: '#cf222e', padding: '16px', border: '1px solid #ffc3c6', borderRadius: '8px', background: '#ffebe9' }}>
                 ❌ {previewFile.error}
               </div>
+            ) : isPreviewHtml ? (
+              <HtmlPreviewFrame
+                content={previewFile.content}
+                filePath={previewFile.path}
+                title={previewFile.filename}
+              />
             ) : (
               <ReactMarkdown remarkPlugins={[remarkMath, remarkGfm]} rehypePlugins={[rehypeKatex]}>
                 {previewFile.content}
@@ -2333,7 +2384,8 @@ export default function Chat({
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {modal.show && (
         <div style={{

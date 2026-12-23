@@ -9,6 +9,7 @@ import 'katex/dist/katex.min.css';
 import { Save, Loader2, CheckCircle2 } from 'lucide-react';
 import { getApiUrl } from '../../utils/api';
 import { CanvasPayload } from '../../context/CanvasContext';
+import HtmlPreviewFrame, { isHtmlOrSvgPath } from './HtmlPreviewFrame';
 
 export interface CanvasDocumentViewProps {
   documentData: CanvasPayload;
@@ -59,6 +60,10 @@ export default function CanvasDocumentView({
     }
   };
 
+  const isHtmlArtifact =
+    documentData.artifactType === 'html' ||
+    isHtmlOrSvgPath(documentData.artifactPath || documentData.title);
+
   return (
     <div
       style={{
@@ -70,7 +75,13 @@ export default function CanvasDocumentView({
       }}
       className="canvas-document-view"
     >
-      {isEditing ? (
+      {isHtmlArtifact && !isEditing ? (
+        <HtmlPreviewFrame
+          content={content}
+          filePath={documentData.artifactPath || documentData.title}
+          title={documentData.title}
+        />
+      ) : isEditing ? (
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '16px' }}>
           <textarea
             value={content}

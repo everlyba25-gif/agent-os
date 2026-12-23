@@ -26,6 +26,10 @@ const RUN_VAR_FIELD_META_MAP: Record<string, { label: string; desc?: string }> =
   image_style: { label: 'Phong cách ảnh AI (image_style)', desc: 'Phong cách nghệ thuật sinh ảnh AI minh họa' },
   whisper_model: { label: 'Mô hình Whisper (whisper_model)', desc: 'Kích cỡ mô hình chuyển đổi giọng nói thành văn bản' },
   tts_voice: { label: 'Giọng đọc AI (tts_voice)', desc: 'Giọng đọc nhân tạo chất lượng cao' },
+  parser: {
+    label: 'Trình đọc PDF / OCR (parser)',
+    desc: 'auto: Apple Vision OCR miễn phí cho PDF scan; mineru-cloud / gemini-ocr / vision-ocr đọc công thức Toán LaTeX qua API (.env); mineru/marker/docling chạy local (có kiểm tra preflight)',
+  },
 };
 
 export interface RunVarSchemaEntry {
@@ -62,62 +66,57 @@ export const AutoGrowTextarea = ({
   }, []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-      <textarea
-        ref={textareaRef}
-        rows={1}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          onChange(e.target.value);
-          syncHeight(e.target);
-        }}
-        onKeyDown={(e) => {
-          if (
-            e.key === 'Enter' &&
-            !e.shiftKey &&
-            !e.ctrlKey &&
-            !e.altKey &&
-            !e.metaKey &&
-            !e.nativeEvent.isComposing
-          ) {
-            e.preventDefault();
-            onSubmit?.();
-          }
-        }}
-        style={{
-          width: '100%',
-          minHeight: '40px',
-          maxHeight: '220px',
-          padding: '9px 12px',
-          background: 'var(--bg-color, #ffffff)',
-          border: '1.5px solid var(--border-color, #cbd5e1)',
-          color: 'var(--text-primary, #0f172a)',
-          borderRadius: '8px',
-          boxSizing: 'border-box',
-          fontSize: '13px',
-          fontFamily: 'inherit',
-          lineHeight: '1.5',
-          whiteSpace: 'pre-wrap',
-          overflowWrap: 'anywhere',
-          resize: 'vertical',
-          overflowY: 'hidden',
-          outline: 'none',
-          transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
-        }}
-        onFocus={(e) => {
-          e.currentTarget.style.borderColor = '#6366f1';
-          e.currentTarget.style.boxShadow = '0 0 0 3px rgba(99, 102, 241, 0.15)';
-        }}
-        onBlur={(e) => {
-          e.currentTarget.style.borderColor = 'var(--border-color, #cbd5e1)';
-          e.currentTarget.style.boxShadow = 'none';
-        }}
-      />
-      <div style={{ fontSize: '11px', color: 'var(--text-secondary, #64748b)', textAlign: 'right' }}>
-        <code>Enter</code> để khởi chạy · <code>Shift+Enter</code> để xuống dòng
-      </div>
-    </div>
+    <textarea
+      ref={textareaRef}
+      rows={1}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => {
+        onChange(e.target.value);
+        syncHeight(e.target);
+      }}
+      onKeyDown={(e) => {
+        if (
+          e.key === 'Enter' &&
+          !e.shiftKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.metaKey &&
+          !e.nativeEvent.isComposing
+        ) {
+          e.preventDefault();
+          onSubmit?.();
+        }
+      }}
+      style={{
+        width: '100%',
+        minHeight: '40px',
+        maxHeight: '220px',
+        padding: '9px 12px',
+        background: 'var(--bg-color, #ffffff)',
+        border: '1.5px solid var(--border-color, #cbd5e1)',
+        color: 'var(--text-primary, #0f172a)',
+        borderRadius: '8px',
+        boxSizing: 'border-box',
+        fontSize: '13px',
+        fontFamily: 'inherit',
+        lineHeight: '1.5',
+        whiteSpace: 'pre-wrap',
+        overflowWrap: 'anywhere',
+        resize: 'vertical',
+        overflowY: 'hidden',
+        outline: 'none',
+        transition: 'border-color 0.15s ease, box-shadow 0.15s ease',
+      }}
+      onFocus={(e) => {
+        e.currentTarget.style.borderColor = '#6366f1';
+        e.currentTarget.style.boxShadow = '0 0 0 3px rgba(99, 102, 241, 0.15)';
+      }}
+      onBlur={(e) => {
+        e.currentTarget.style.borderColor = 'var(--border-color, #cbd5e1)';
+        e.currentTarget.style.boxShadow = 'none';
+      }}
+    />
   );
 };
 
@@ -292,7 +291,7 @@ export default function RunVarsModal({
             const isFileInput =
               explicitType === 'file' ||
               explicitType === 'folder' ||
-              (!explicitType && !isOutputName && /file|path|folder|dir|source|document/i.test(v));
+              (!explicitType && !isOutputName && /(?:file|path|folder|dir|source|document|^cover_image$)/i.test(v));
             const isNumberInput = explicitType === 'number';
 
             return (
@@ -384,7 +383,21 @@ export default function RunVarsModal({
                             ? '🎵 audio (chỉ tạo file MP3)'
                             : opt === 'video'
                               ? '🎬 video (tạo video MP4 kèm ảnh AI)'
-                              : opt}
+                              : opt === 'auto'
+                                ? 'auto (Tự động · miễn phí Apple Vision OCR cho PDF scan)'
+                                : opt === 'mineru-cloud'
+                                  ? 'mineru-cloud (MinerU Cloud API v4 từ .env → Markdown & LaTeX chuẩn)'
+                                  : opt === 'gemini-ocr'
+                                    ? 'gemini-ocr (Gemini Vision OCR từ .env → Markdown & LaTeX)'
+                                    : opt === 'vision-ocr'
+                                      ? 'vision-ocr (Vision LLM OCR qua OCR_API_* / Gemini trong .env)'
+                                      : opt === 'mineru'
+                                        ? 'mineru (CLI local hoặc HTTP server via PDF_MINERU_BASE_URL)'
+                                        : opt === 'marker'
+                                          ? 'marker (Layout PDF OCR local qua marker_single)'
+                                          : opt === 'docling'
+                                            ? 'docling (Layout PDF local qua Docling)'
+                                            : opt}
                         </option>
                       ))}
                     </select>
@@ -444,7 +457,7 @@ export default function RunVarsModal({
                       value={draftVars[v] || ''}
                       onChange={(val) => setDraftVars((prev) => ({ ...prev, [v]: val }))}
                       onSubmit={handleSubmitRunVars}
-                      placeholder={`Nhập giá trị cho ${v} (Shift+Enter để xuống dòng)`}
+                      placeholder={`Nhập giá trị cho ${v}`}
                     />
                   )}
                 </div>

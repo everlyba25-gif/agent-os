@@ -280,32 +280,160 @@ async def list_crew_approvals_api(crew_id: str, status: Optional[str] = Query(No
     return _get_db().crew_repo.get_action_approvals(crew_id, status=status)
 
 
+@crews_router.post("/{crew_id}/conversations/{session_id}/move")
+async def move_conversation_api(
+    crew_id: str,
+    session_id: str,
+    payload: Dict[str, Any] = Body(...),
+):
+    """
+    Moves a conversation (team_messages belonging to goal_id/session_id)
+    to another target crew/bot and records a 'conversation.bot_changed' audit event.
+    """
+    from src.safety.audit_ledger import record_audit_event
+
+    target_crew_id = str(payload.get("target_crew_id") or "").strip()
+    target_bot_id = str(payload.get("target_bot_id") or "").strip() or None
+    actor_id = str(payload.get("actor_id") or "user")
+    if not target_crew_id:
+        raise HTTPException(status_code=400, detail="target_crew_id is required")
+
+    db = _get_db()
+    conn = db.get_connection() if hasattr(db, "get_connection") else getattr(db, "conn", None)
+    if conn is None:
+        raise HTTPException(status_code=500, detail="Database connection unavailable")
+
+    cur_msgs = conn.execute(
+        "UPDATE team_messages SET crew_id = ? WHERE crew_id = ? AND (goal_id = ? OR id = ?)",
+        (target_crew_id, crew_id, session_id, session_id),
+    )
+    moved_messages = cur_msgs.rowcount
+
+    cur_goal = conn.execute(
+        "UPDATE crew_goals SET crew_id = ?, active_agent_id = COALESCE(?, active_agent_id) WHERE crew_id = ? AND id = ?",
+        (target_crew_id, target_bot_id, crew_id, session_id),
+    )
+    moved_goals = cur_goal.rowcount
+    conn.commit()
+
+    record_audit_event(
+        conn,
+        tool_name="conversation.bot_changed",
+        outcome="allowed",
+        crew_id=target_crew_id,
+        session_id=session_id,
+        bot_id=target_bot_id,
+        actor_id=actor_id,
+        initiator_kind="person",
+        policy_rule="conversation:move",
+        payload={
+            "from_crew_id": crew_id,
+            "to_crew_id": target_crew_id,
+            "target_bot_id": target_bot_id,
+            "moved_messages": moved_messages,
+            "moved_goals": moved_goals,
+        },
+    )
+
+    return {
+        "moved": True,
+        "from_crew_id": crew_id,
+        "to_crew_id": target_crew_id,
+        "target_bot_id": target_bot_id,
+        "session_id": session_id,
+        "moved_messages": moved_messages,
+        "moved_goals": moved_goals,
+    }
+
+
 @crews_router.post("/{crew_id}/approvals/{approval_id}/resolve")
 async def resolve_crew_approval_api(
     crew_id: str,
     approval_id: str,
     payload: Dict[str, Any] = Body(...),
 ):
-    """Resolves an action approval with human decision (APPROVED / REJECTED)."""
-    repo = _get_db().crew_repo
-    decision = (payload.get("decision") or payload.get("status") or "APPROVED").upper()
+    """
+    Resolves an action approval with OpenBot-style scoped decision:
+      - allow_once / APPROVED
+      - allow_conversation (creates temporary conversation approval rule)
+      - always_allow_bot (creates persistent bot approval rule)
+      - deny / REJECTED
+    """
+    import uuid
+    from src.safety.audit_ledger import record_audit_event
+
+    db = _get_db()
+    repo = db.crew_repo
+    raw_decision = str(payload.get("decision") or payload.get("status") or "APPROVED").strip().lower()
     reviewer_id = payload.get("reviewer_id") or payload.get("resolved_by") or "user"
     notes = payload.get("notes") or payload.get("comment") or ""
+    session_id = payload.get("session_id") or payload.get("goal_id") or crew_id
+
+    if raw_decision in ("deny", "rejected", "reject"):
+        db_status = "REJECTED"
+        audit_outcome = "refused"
+    elif raw_decision in ("allow_once", "allow_conversation", "always_allow_bot", "approved", "approve"):
+        db_status = "APPROVED"
+        audit_outcome = "allowed"
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid approval decision '{raw_decision}'. Expected allow_once, allow_conversation, always_allow_bot, or deny.",
+        )
 
     resolved = repo.resolve_action_approval(
         approval_id=approval_id,
-        status=decision,
+        status=db_status,
         resolved_by=reviewer_id,
-        comment=notes,
+        comment=notes or f"decision:{raw_decision}",
     )
+
+    # Persist scoped rule when user grants conversation-level or bot-level permission
+    action_type = (resolved or {}).get("action_type") or payload.get("action_type") or "*"
+    bot_id = (resolved or {}).get("requesting_agent_id") or payload.get("bot_id") or ""
+    created_rule_id = None
+    conn = db.get_connection() if hasattr(db, "get_connection") else getattr(db, "conn", None)
+
+    if conn is not None and raw_decision in ("allow_conversation", "always_allow_bot"):
+        rule_scope = "conversation" if raw_decision == "allow_conversation" else "bot"
+        rule_scope_id = session_id if rule_scope == "conversation" else bot_id
+        if rule_scope_id:
+            created_rule_id = f"rl_{uuid.uuid4().hex[:14]}"
+            conn.execute(
+                """
+                INSERT INTO approval_rules (id, scope, scope_id, effect, tool_pattern, created_by)
+                VALUES (?, ?, ?, 'allow', ?, ?)
+                """,
+                (created_rule_id, rule_scope, rule_scope_id, action_type, reviewer_id),
+            )
+            conn.commit()
+
+    if conn is not None:
+        try:
+            record_audit_event(
+                conn,
+                tool_name=action_type,
+                outcome=audit_outcome,
+                crew_id=crew_id,
+                session_id=session_id,
+                bot_id=bot_id or None,
+                actor_id=reviewer_id,
+                initiator_kind="person",
+                policy_rule=f"approval:{raw_decision}",
+                payload={"approval_id": approval_id, "notes": notes, "rule_id": created_rule_id},
+            )
+        except Exception as exc:
+            logger.warning(f"Error recording audit event for approval resolution: {exc}")
 
     try:
         from src.agents.collaboration.orchestrator_service import CrewOrchestratorService
 
-        CrewOrchestratorService.get_instance().resolve_pending_approval(approval_id, decision)
+        CrewOrchestratorService.get_instance().resolve_pending_approval(approval_id, db_status)
     except Exception as e:
         logger.warning(f"Error waking up orchestrator approval: {e}")
 
+    if isinstance(resolved, dict):
+        return {**resolved, "decision": raw_decision, "rule_id": created_rule_id}
     return resolved
 
 

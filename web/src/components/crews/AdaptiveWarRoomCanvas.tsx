@@ -18,9 +18,11 @@ import {
   PanelRightClose,
   ArrowLeft,
   FileText,
-  Clock
+  Clock,
+  Monitor
 } from "lucide-react";
 import { getApiUrl } from "../../utils/api";
+import ComputerCanvasTab from "./ComputerCanvasTab";
 import {
   SpreadsheetGridWidget,
   PipelineKanbanWidget,
@@ -113,8 +115,8 @@ export function AdaptiveWarRoomCanvas({
   onToggleExpand,
   onClose,
 }: AdaptiveWarRoomCanvasProps) {
-  // Primary view: "brief" for Morning Report, or "files" for files mode
-  const [currentMode, setCurrentMode] = useState<"brief" | "files">("brief");
+  // Primary view: "brief" for Morning Report, "files" for files mode, "computer" for Sandbox Screen/Terminal/Activity
+  const [currentMode, setCurrentMode] = useState<"brief" | "files" | "computer">("brief");
   const [activeTabId, setActiveTabId] = useState<string>("brief");
   const [openFile, setOpenFile] = useState<GoalFileItem | null>(null);
   const [files, setFiles] = useState<GoalFileItem[]>([]);
@@ -180,6 +182,10 @@ export function AdaptiveWarRoomCanvas({
     if (requestedTabId === "files") {
       setCurrentMode("files");
       setOpenFile(null);
+      return;
+    }
+    if (requestedTabId === "computer") {
+      setCurrentMode("computer");
       return;
     }
 
@@ -479,6 +485,27 @@ export function AdaptiveWarRoomCanvas({
             <FolderGit2 size={14} style={{ color: '#818cf8' }} />
             <span>Files ({files.length})</span>
           </button>
+
+          {/* Button "Computer" */}
+          <button
+            type="button"
+            onClick={() => {
+              setCurrentMode("computer");
+            }}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+              padding: '5px 12px', borderRadius: '8px',
+              fontSize: '0.82rem', fontWeight: 600,
+              cursor: 'pointer', border: 'none',
+              background: currentMode === "computer" ? 'rgba(16, 185, 129, 0.16)' : 'transparent',
+              color: currentMode === "computer" ? '#10b981' : 'var(--text-secondary)',
+              transition: 'all 0.15s ease'
+            }}
+            title="Xem màn hình, terminal và hoạt động của Computer sandbox"
+          >
+            <Monitor size={14} style={{ color: '#10b981' }} />
+            <span>Computer</span>
+          </button>
         </div>
 
         {/* Right: Controls (Refresh, Maximize) */}
@@ -538,7 +565,9 @@ export function AdaptiveWarRoomCanvas({
 
       {/* Main Content Area */}
       <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        {currentMode === "brief" ? (
+        {currentMode === "computer" ? (
+          <ComputerCanvasTab agentId={crewId} />
+        ) : currentMode === "brief" ? (
           /* Chế độ Báo cáo (Executive Brief) */
           <div style={{ flex: 1, height: '100%', overflow: 'hidden' }}>
             {renderActiveWidget()}

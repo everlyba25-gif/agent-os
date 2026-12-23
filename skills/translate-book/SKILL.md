@@ -25,7 +25,7 @@ Internal `agent-os` skill wrapping the `translate-book` pipeline scripts inside 
 All scripts are invoked via `run_skill("translate-book", "<script.py>", "<args>")`.
 
 ### `workflow_helper.py`
-- `write-request --input <path> --target-lang <lang> [--parser auto|mineru|marker|docling] [--cover <path>]`
+- `write-request --input <path> --target-lang <lang> [--parser auto|mineru-cloud|gemini-ocr|vision-ocr|mineru|marker|docling] [--cover <path>]`
 - `convert [--request-file translate-book-request.json] [--detect-page-numbers] [--use-glossary auto|true|false]`
 - `ensure-glossary [--temp-dir <dir>] [--target-lang <lang>] [--use-glossary auto|true|false]`
 - `translate-batches [--temp-dir <dir>] [--target-lang <lang>] [--batch-size 8] [--concurrency 8] [--max-execution-time 300] [--max-attempts 2]`
@@ -37,9 +37,13 @@ All scripts are invoked via `run_skill("translate-book", "<script.py>", "<args>"
 - `build [--temp-dir <dir>] [--formats all|pdf|epub|docx|html|markdown] [--cleanup]`
 
 ### PDF Parser Behavior (same as `translate-book`)
-- `parser: null` (`auto`): uses Calibre (`ebook-convert`) for PDF/DOCX/EPUB, or skips Calibre for `.md`/`.markdown` input.
-- `parser: "mineru" | "marker" | "docling"`: runs layout-aware PDF parser (`mineru-kit`, `marker_single`, or `docling`) into `<temp_dir>/parsed/` and imports the resulting Markdown.
+- `parser: null` (`auto`): uses Calibre (`ebook-convert`) for text PDF/DOCX/EPUB, automatically runs macOS Apple Vision OCR (free, zero-download) when a scanned image PDF is detected, or skips Calibre for `.md`/`.markdown` input.
+- `parser: "mineru-cloud"`: uploads PDF to MinerU Cloud API v4 (`PDF_MINERU_CLOUD_API_KEY`, `PDF_MINERU_CLOUD_BASE_URL`, `PDF_MINERU_CLOUD_MODEL`, `PDF_MINERU_CLOUD_LANGUAGE` in `.env`) and imports `full.md` with LaTeX formulas & tables.
+- `parser: "gemini-ocr"`: renders PDF pages and transcribes text + LaTeX math concurrently via Gemini Vision configured in `.env` (`GEMINI_API_KEY`, `GEMINI_OCR_MODEL`, `GEMINI_OCR_BASE_URL`, or `FALLBACK_*`), with per-page cache and Apple Vision fallback on transient single-page failures.
+- `parser: "vision-ocr"`: renders PDF pages and transcribes text + LaTeX math concurrently using `OCR_API_KEY` / `OCR_API_MODEL` / `OCR_API_URL` (falling back to Gemini / active LLM configs in `.env`).
+- `parser: "mineru" | "marker" | "docling"`: runs preflight dependency validation first (failing fast if local `torch`/package is missing or incompatible), or uses remote HTTP server (`PDF_MINERU_BASE_URL` / `PDF_MINERU_BACKEND`) for `mineru` when configured in `.env`.
   - Prefer `mineru` or `marker` when the PDF has inline LaTeX formulas (`$...$`); `docling` standard pipeline keeps display formulas (`$$...$$`) only.
+  - `math_normalize.py` normalizes Unicode math and Pandoc-breaking TeX constructs into standard `$...$`/`$$...$$` LaTeX automatically during `batch_translator.py` and `merge_and_build.py`.
   - Do not install parsers without user consent (they download large models). If a parser is missing or fails, report the error or ask the user to run it manually and pass the resulting `.md` file as input.
 
 ### Core Scripts
