@@ -7,6 +7,9 @@ RUN groupadd -r agentos && useradd -r -g agentos agentos
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV APP_HOME=/app
+# Make the `src` package importable and accept traffic from outside the container
+ENV PYTHONPATH=/app
+ENV API_HOST=0.0.0.0
 
 # Set work directory
 WORKDIR $APP_HOME
@@ -34,4 +37,5 @@ EXPOSE 8000
 EXPOSE 5020
 
 # Run the application
-CMD ["python", "src/main.py"]
+# API only: the interactive CLI needs a terminal. Railway provides PORT.
+CMD ["sh", "-c", "exec python src/main.py --api-only --port ${PORT:-8000}"]
