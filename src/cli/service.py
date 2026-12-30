@@ -14,7 +14,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from src.cli.config import RuntimeConfig
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 VAR_DIR = PROJECT_ROOT / "var"
