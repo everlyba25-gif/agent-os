@@ -20,7 +20,7 @@ async def test_user_exact_prompt_e2e_flow():
     # 1. Verify in-project Laya package resolution
     laya_path = resolve_laya_path()
     assert laya_path is not None, "Laya path must be resolved"
-    assert "scratch/agent-os/packages/laya" in str(laya_path), f"Laya path must be inside project packages/laya, got: {laya_path}"
+    assert str(laya_path).endswith("packages/laya"), f"Laya path must be inside project packages/laya, got: {laya_path}"
     
     # 2. Verify routing selects crew_research with high confidence
     routing_result = classify_and_route_crew_goal(user_prompt)

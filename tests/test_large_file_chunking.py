@@ -97,6 +97,7 @@ def test_split_text_pdf_and_docx(tmp_path):
     assert all(os.path.isfile(c["text_file"]) for c in chunks)
 
 
+@pytest.mark.requires_ffmpeg
 def test_synthesize_continuous_chunks_parallel_preserves_order(monkeypatch, tmp_path):
     from skills.tts.scripts import synthesize
 
@@ -129,6 +130,7 @@ def test_synthesize_continuous_chunks_parallel_preserves_order(monkeypatch, tmp_
     assert set(call_order) == set(chunks)
 
 
+@pytest.mark.requires_ffmpeg
 def test_split_audio_and_split_video(tmp_path):
     split_audio_mod = _load_script_module("skills/video-audio-tools/scripts/split_audio.py", "split_audio_mod")
     split_video_mod = _load_script_module("skills/video-audio-tools/scripts/split_video.py", "split_video_mod")
@@ -184,6 +186,7 @@ def test_split_audio_and_split_video(tmp_path):
     assert all(os.path.isfile(c["video_file"]) and os.path.getsize(c["video_file"]) > 0 for c in video_res["chunks"])
 
 
+@pytest.mark.requires_ffmpeg
 def test_whisper_parallel_chunks_and_merge_manifest(tmp_path):
     transcribe_mod = _load_script_module("skills/whisper-stt/scripts/transcribe.py", "whisper_transcribe_mod")
     _transcribe_parallel_chunks = transcribe_mod._transcribe_parallel_chunks

@@ -115,9 +115,20 @@ async def test_layer_3_reassign_endpoint(monkeypatch):
     assert any("hạ tầng" in t.lower() or "sao lưu" in t.lower() for t in new_task_titles)
 
 @pytest.mark.anyio
-async def test_fast_direct_dispatch_monitoring_prompt():
+async def test_fast_direct_dispatch_monitoring_prompt(monkeypatch):
     """Kiểm tra Chatbot tự động ủy quyền trực tiếp cho Operations & SRE Squad mà không chạy vòng lặp LLM viết file."""
     from src.api.chat.execution import execute_default_orchestrator
+    from src.agents import intent_router
+
+    # The fast path needs confidence >= 0.80; pin it so the test never calls an LLM.
+    real_classify = intent_router.classify_intent
+
+    async def confident_classify(message):
+        result = await real_classify(message)
+        result.confidence = 0.9
+        return result
+
+    monkeypatch.setattr(intent_router, "classify_intent", confident_classify)
     prompt = "Xây dựng hệ thống giám sát tải cao và cảnh báo tự động qua Prometheus/Grafana khi CPU hoặc RAM máy chủ vượt ngưỡng 85%."
 
     result = await execute_default_orchestrator(

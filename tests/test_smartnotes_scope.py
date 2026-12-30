@@ -3,6 +3,7 @@ from poledoc.session import SessionLocal
 from poledoc.models import Project, Topic, Document, DocumentChunk
 from poledoc.services.smartnotes_service import smartnotes_service
 
+@pytest.mark.requires_postgres
 def test_smartnotes_scope_resolution():
     session = SessionLocal()
     try:

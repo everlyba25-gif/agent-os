@@ -1,5 +1,6 @@
 """Tests for src/api/tools/skill_tools.py."""
 
+import io
 import os
 import subprocess
 
@@ -34,6 +35,19 @@ def test_run_skill_missing_dir(monkeypatch):
     assert "does not exist" in out
 
 
+class _FakeProc:
+    """Stands in for subprocess.Popen, which run_skill uses to stream output."""
+
+    returncode = 0
+
+    def __init__(self, stdout):
+        self.stdout = io.StringIO(stdout)
+        self.stderr = io.StringIO("")
+
+    def poll(self):
+        return 0
+
+
 def test_run_skill_executes(monkeypatch):
     project_root = os.path.abspath(os.path.join(os.path.dirname(skill_tools.__file__), "..", ".."))
     skill_dir = os.path.join(project_root, "skills", "demo")
@@ -44,8 +58,7 @@ def test_run_skill_executes(monkeypatch):
     monkeypatch.setattr(skill_tools, "_redirect_home_paths_to_temp", lambda a, r: a)
     monkeypatch.setattr(skill_tools.shutil, "which", lambda c: "/usr/bin/x")
 
-    cp = subprocess.CompletedProcess(args="x", returncode=0, stdout="out", stderr="")
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: cp)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: _FakeProc("out"))
 
     out = skill_tools.run_skill.invoke({"skill_name": "demo", "action": "run", "action_args": ""})
     assert "out" in out
@@ -70,11 +83,11 @@ def test_is_search_result_empty():
 def test_markdown_exporter_auto_aligns_output_directory(monkeypatch):
     captured_cmd = []
 
-    def fake_run(cmd, **kwargs):
+    def fake_popen(cmd, **kwargs):
         captured_cmd.extend(cmd)
-        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="success", stderr="")
+        return _FakeProc("success")
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
     monkeypatch.setattr(skill_tools.shutil, "which", lambda c: "/usr/local/bin/markdown-exporter")
     monkeypatch.setattr(skill_tools.os.path, "exists", lambda p: True)
 

@@ -62,7 +62,7 @@ def build_affirmative_tool_guidelines(scoped_tool_names: Optional[List[str]] = N
 
     tool_hints = []
     # Spaces / Canvas (ONLY when space tools are explicitly scoped)
-    if tool_set is not None and any(t in tool_set for t in ["read_space_page", "edit_space_page", "review_space_page", "search_space_knowledge"]):
+    if tool_set is not None and any(t in tool_set for t in ["read_space_page", "edit_space_page", "review_space_page"]):
         tool_hints.append(
             "- Living Spaces & Canvas: Khi người dùng yêu cầu soạn thảo tài liệu, dàn ý, phong cách viết hoặc chương sách để lưu vào Space/Canvas, "
             "bạn BẮT BUỘC phải gọi công cụ `review_space_page(title=..., content=..., space_id=...)` (hoặc `edit_space_page`). "
