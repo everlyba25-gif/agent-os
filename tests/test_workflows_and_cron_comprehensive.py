@@ -254,7 +254,7 @@ def test_cron_endpoints_full_lifecycle(client, monkeypatch):
 
     # 1. Create Cron Job
     create_req = {
-        "cron_expression": "*/10 * * * *",
+        "cron_expression": "*/30 * * * *",
         "title": "Daily News Digest",
         "description": "Fetch top news every 10 min",
         "script_path": "",

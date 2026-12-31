@@ -2,12 +2,12 @@ import os
 from src.api.tools.skill_tools import _redirect_home_paths_to_temp
 
 
-def test_redirect_home_paths_preserves_existing_quoted_path_with_spaces(tmp_path):
-    home = os.path.expanduser("~")
-    existing_pdf = "/Users/dmhoang/Downloads/Superagency What Could Possible Go Right with our AI Future.pdf"
-    if not os.path.exists(existing_pdf):
-        # Fallback to an existing file under ~ or skip specific path check
-        existing_pdf = os.path.join(home, ".zshrc")
+def test_redirect_home_paths_preserves_existing_quoted_path_with_spaces(tmp_path, monkeypatch):
+    home = str(tmp_path / "home")
+    monkeypatch.setenv("HOME", home)
+    existing_pdf = os.path.join(home, "My Books", "our AI Future.pdf")
+    os.makedirs(os.path.dirname(existing_pdf))
+    open(existing_pdf, "w").close()
     args = f'write-request --input "{existing_pdf}" --target-lang "vi"'
     out = _redirect_home_paths_to_temp(args, str(tmp_path))
     assert out == args

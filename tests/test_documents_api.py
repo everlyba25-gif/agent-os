@@ -16,6 +16,7 @@ def db():
     finally:
         session.close()
 
+@pytest.mark.requires_postgres
 def test_documents_project_crud(client, db):
     # 1. Create project
     res = client.post("/api/projects", json={"name": "Test Project Unique Path", "description": "Desc"})
@@ -37,6 +38,7 @@ def test_documents_project_crud(client, db):
         db.delete(db_proj)
         db.commit()
 
+@pytest.mark.requires_postgres
 def test_documents_topic_crud(client, db):
     # Create test project first
     res = client.post("/api/projects", json={"name": "Test Topic Project", "description": ""})
@@ -88,6 +90,7 @@ def test_documents_topic_crud(client, db):
         db.delete(db_proj)
         db.commit()
 
+@pytest.mark.requires_postgres
 def test_tutor_sessions_crud(client, db):
     # Create test project
     res = client.post("/api/projects", json={"name": "Test Session Project", "description": ""})
@@ -127,6 +130,7 @@ def test_tutor_sessions_crud(client, db):
         db.commit()
 
 
+@pytest.mark.requires_postgres
 def test_okf_export_and_import(client, db):
     from poledoc.models import Node, Edge, EntitySynonym
 
@@ -191,6 +195,7 @@ def test_okf_export_and_import(client, db):
             db.commit()
 
 
+@pytest.mark.requires_postgres
 @pytest.mark.anyio
 async def test_wiki_service_ingestion_fix(db, monkeypatch):
     from unittest.mock import AsyncMock
@@ -229,6 +234,7 @@ async def test_wiki_service_ingestion_fix(db, monkeypatch):
         db.commit()
 
 
+@pytest.mark.requires_postgres
 @pytest.mark.anyio
 async def test_wiki_page_okf_frontmatter_support(db):
     from poledoc.services.wiki_service import wiki_service

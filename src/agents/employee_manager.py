@@ -14,6 +14,8 @@ from src.agents.harness import (
     HarnessConfig,
     create_harnessed_executor,
     get_sandboxed_tools,
+    get_write_file_tool,
+    get_terminal_tool,
     cron_write_file,
     cron_terminal,
     kanban_write_file,
@@ -93,9 +95,9 @@ class EmployeeManager:
             if name in tool_map:
                 resolved.append(tool_map[name])
             elif name == "write_file":
-                resolved.append(write_wrapper)
+                resolved.append(get_write_file_tool())
             elif name == "terminal":
-                resolved.append(terminal_wrapper)
+                resolved.append(get_terminal_tool())
 
         return resolved
 

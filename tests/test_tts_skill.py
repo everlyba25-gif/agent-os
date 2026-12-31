@@ -2,6 +2,7 @@
 test_tts_skill.py — Unit and integration tests for the universal multi-language TTS skill.
 """
 
+import sys
 import os
 import json
 import pytest
@@ -169,6 +170,7 @@ def test_chunk_text_default_500():
         assert len(c) <= 600
 
 
+@pytest.mark.requires_ffmpeg
 def test_concat_script_import_and_execution(tmp_path):
     """Verify concat script can concatenate audio files."""
     from skills.tts.scripts.concat import concat_audio_files
@@ -263,7 +265,7 @@ def test_synthesize_unresolved_placeholders_auto_heal():
         pytest.skip("Neither piper-tts nor edge-tts is installed in the environment")
     import subprocess
     cmd = [
-        "venv/bin/python", "skills/tts/scripts/synthesize.py",
+        sys.executable, "skills/tts/scripts/synthesize.py",
         "--engine", "{{engine}}",
         "--language", "{{language}}",
         "--output", "{{output_file}}",
@@ -317,7 +319,7 @@ def test_synthesize_cli_without_engine_flag():
         pytest.skip("Neither piper-tts nor edge-tts is installed in the environment")
     import subprocess
     cmd = [
-        "venv/bin/python", "skills/tts/scripts/synthesize.py",
+        sys.executable, "skills/tts/scripts/synthesize.py",
         "--input", "temp/test.txt",
         "--output", "temp/test_auto.mp3",
         "--language", "vi"
@@ -335,6 +337,7 @@ def test_synthesize_cli_without_engine_flag():
         os.remove(expected_out)
 
 
+@pytest.mark.requires_ffmpeg
 def test_piper_aligned_segments_synthesis(tmp_path):
     """Verify Piper ONNX synthesizes timestamped segments with alignment into MP3."""
     import subprocess
@@ -349,7 +352,7 @@ def test_piper_aligned_segments_synthesis(tmp_path):
     segments_json.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     out_name = "dubbed_sample_test.mp3"
     cmd = [
-        "venv/bin/python", "skills/tts/scripts/synthesize.py",
+        sys.executable, "skills/tts/scripts/synthesize.py",
         "--engine", "piper",
         "--language", "vi",
         "--input", str(segments_json),
@@ -406,6 +409,7 @@ def test_tts_file_reader_router_resolves_output_format():
     assert "audio" in cond_default
 
 
+@pytest.mark.requires_ffmpeg
 def test_concat_extensionless_output_filename(tmp_path):
     """Verify concat_audio_files handles output filenames without extension (e.g. 'ccc1mp3')."""
     import subprocess
@@ -494,6 +498,7 @@ def test_deterministic_router_image_source_and_output_format():
     assert res_video["decision"] == "YES"
 
 
+@pytest.mark.requires_ffmpeg
 def test_create_slideshow_blur_bg_and_looped_slides_e2e(tmp_path):
     """Verify create_slideshow renders mixed portrait/landscape images with blur bg and looped slide duration."""
     import importlib.util

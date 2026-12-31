@@ -28,7 +28,8 @@ def test_book_writer_tools_in_regular_chat():
     
     # Space review card and mutation tools must NOT be present
     assert "review_space_page" not in tool_names
-    assert "search_space_knowledge" not in tool_names
+    # Knowledge search is read-only and stays available without a space
+    assert "search_space_knowledge" in tool_names
     assert "list_spaces" not in tool_names
     assert "read_space_page" not in tool_names
     assert "edit_space_page" not in tool_names

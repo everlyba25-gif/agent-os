@@ -5,6 +5,7 @@ import subprocess
 import pytest
 from unittest.mock import MagicMock
 
+@pytest.mark.requires_ffmpeg
 def test_e2e_dubbing_pipeline_with_sample_subtitles(tmp_path):
     """
     Verifies the end-to-end stages of the optimized dubbing pipeline:
@@ -89,7 +90,7 @@ def test_e2e_dubbing_pipeline_with_sample_subtitles(tmp_path):
     # 4. Piper Local ONNX TTS synthesis
     out_name = "e2e_dubbed_test.mp3"
     cmd = [
-        "venv/bin/python", "skills/tts/scripts/synthesize.py",
+        sys.executable, "skills/tts/scripts/synthesize.py",
         "--engine", "piper",
         "--language", "vi",
         "--input", str(vi_sub_path),

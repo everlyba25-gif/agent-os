@@ -6,7 +6,6 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     pool: 'threads',
-    isolate: false,
     exclude: ['**/node_modules/**', '**/e2e/**'],
   },
   resolve: {

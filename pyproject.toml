@@ -181,6 +181,8 @@ markers = [
     "asyncio: mark test as async",
     "slow: mark test as slow",
     "integration: mark test as integration test",
+    "requires_postgres: needs a running PostgreSQL server",
+    "requires_ffmpeg: needs the ffmpeg binary",
 ]
 
 [tool.coverage.run]

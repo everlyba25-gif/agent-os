@@ -272,6 +272,7 @@ def scope_agent_tools(
             selected_names = {
                 "read_file", "write_file", "web_search", "read_skill",
                 "memory", "search_space_knowledge",
+                "merge_book_chapters", "export_to_epub",
             }
             if session_space_id:
                 selected_names.update([

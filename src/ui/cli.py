@@ -190,7 +190,7 @@ async def run_cli():
                 # Send request to backend
                 try:
                     response = await client.post(
-                        api_url,
+                        f"{API_BASE_URL}/chat",
                         json={"session_id": session_id, "message": user_input},
                         timeout=300.0
                     )

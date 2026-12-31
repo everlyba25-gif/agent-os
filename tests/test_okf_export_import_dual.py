@@ -9,6 +9,7 @@ from poledoc.session import SessionLocal
 
 client = TestClient(app)
 
+@pytest.mark.requires_postgres
 def test_okf_bundle_zip_export_and_import():
     db = SessionLocal()
     unique_id = uuid.uuid4().hex[:6]

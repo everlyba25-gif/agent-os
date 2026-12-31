@@ -4,7 +4,7 @@ def test_book_writer_tool_scoping():
     tools = get_profile_tools("Book-Writer")
     tool_names = [t.name for t in tools]
     
-    # Book-Writer chỉ cần 4-5 công cụ thiết yếu
+    # Book-Writer chỉ cần các công cụ thiết yếu, gồm cả gộp chương và xuất EPUB
     assert "read_file" in tool_names
     assert "write_file" in tool_names
     assert "web_search" in tool_names
@@ -15,7 +15,7 @@ def test_book_writer_tool_scoping():
     assert "create_cron_task" not in tool_names
     assert "git_create_branch_and_commit" not in tool_names
     assert "terminal" not in tool_names
-    assert len(tools) <= 6
+    assert len(tools) <= 8
 
 def test_default_chat_retains_standard_tools():
     tools = get_profile_tools("default")

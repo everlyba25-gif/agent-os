@@ -68,6 +68,8 @@ def test_pty_accepts_valid_token_and_sets_dynamic_root(client, monkeypatch):
         with client.websocket_connect(f"/pty?token={valid_token}") as websocket:
             # Send test payload to verify socket is open and responsive
             websocket.send_text("echo test\n")
+            # EOF lets the server's reader thread finish; otherwise pytest never exits.
+            os.close(w_fd)
     finally:
         try:
             os.close(r_fd)

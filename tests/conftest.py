@@ -1,8 +1,11 @@
 """Shared pytest fixtures and configuration for the agent-os backend tests."""
 
 import os
+import shutil
+import socket
 import sys
 import tempfile
+from urllib.parse import urlparse
 
 import pytest
 
@@ -157,3 +160,25 @@ def pytest_pyfunc_call(pyfuncitem):
         asyncio.run(pyfuncitem.obj(**testargs))
         return True
 
+
+
+def _postgres_reachable() -> bool:
+    url = urlparse(os.getenv("DATABASE_URL") or "postgresql://localhost:5432")
+    try:
+        with socket.create_connection((url.hostname or "localhost", url.port or 5432), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip tests whose external service or binary is not available."""
+    missing = {}
+    if not _postgres_reachable():
+        missing["requires_postgres"] = "PostgreSQL is not running"
+    if not shutil.which("ffmpeg"):
+        missing["requires_ffmpeg"] = "ffmpeg is not installed"
+    for item in items:
+        for marker, reason in missing.items():
+            if item.get_closest_marker(marker):
+                item.add_marker(pytest.mark.skip(reason=reason))

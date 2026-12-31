@@ -216,7 +216,7 @@ class TestFilePathEnforcement(unittest.TestCase):
             steps=[]
         )
         self.assertTrue(is_fake)
-        self.assertIn("0 tools were executed", msg)
+        self.assertIn("does not exist on disk", msg)
 
         # Case 2: Conversational question without action request
         normal_output = "Chào bạn! Tôi là trợ lý AI chuyên về viết sách."

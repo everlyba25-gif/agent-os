@@ -18,7 +18,9 @@ def test_action_approval_suspends_and_resolves():
                 crew_id=crew_id,
                 requesting_agent_id="senior_developer",
                 action_type="git_push",
-                action_payload={"branch": "main", "commit": "feat: oauth"}
+                action_payload={"branch": "main", "commit": "feat: oauth"},
+                # The default policy allows git_push; this test covers suspend/resume.
+                bypass_policy=True,
             )
         )
 

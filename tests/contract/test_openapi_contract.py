@@ -5,7 +5,8 @@ These tests validate that the API conforms to its OpenAPI specification
 and that requests/responses match the defined schemas.
 """
 import pytest
-import schemathesis
+
+schemathesis = pytest.importorskip("schemathesis")
 from hypothesis import given, settings
 
 from src.api.main import app

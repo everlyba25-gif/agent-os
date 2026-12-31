@@ -11,9 +11,9 @@ def test_book_writer_system_prompt_token_budget():
     assert char_len <= 14000, f"System prompt quá dài ({char_len} chars), vượt ngân sách token tối ưu!"
 
 def test_book_writer_tool_schema_budget():
-    """Đảm bảo tổng số công cụ cho Book-Writer chỉ gồm 4-5 công cụ thiết yếu, không vượt quá 6."""
+    """Đảm bảo tổng số công cụ cho Book-Writer chỉ gồm các công cụ thiết yếu (kể cả gộp chương và xuất EPUB), không vượt quá 8."""
     tools = get_profile_tools("Book-Writer")
-    assert len(tools) <= 6, f"Quá nhiều công cụ ({len(tools)} tools) làm nặng schema LLM!"
+    assert len(tools) <= 8, f"Quá nhiều công cụ ({len(tools)} tools) làm nặng schema LLM!"
     tool_names = [t.name for t in tools]
     assert "write_file" in tool_names
     assert "read_file" in tool_names

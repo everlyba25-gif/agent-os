@@ -61,7 +61,7 @@ def generate_max_iterations_summary_helper(llm, chat_history: list, steps: list,
     return "⚠️ **[Thông báo]** Mô hình đã tạm dừng đợt xử lý."
 
 
-def format_written_files_summary(written_files_in_run: list) -> str:
+def format_written_files_summary(written_files_in_run: list, session_id: Optional[str] = None) -> str:
     """
     Format a comprehensive completion summary for all files written during a run.
     Deduplicates files, includes word counts, and appends context-aware next-step prompts.
@@ -438,7 +438,7 @@ def execute_harnessed_agent_runner_sync(
             written_files_in_run = _extract_written_files(steps)
             if written_files_in_run:
                 if not output_text or "Agent stopped due to max" in output_text or not output_text.strip():
-                    output_text = format_written_files_summary(written_files_in_run)
+                    output_text = format_written_files_summary(written_files_in_run, session_id)
                 is_max_iterations = False
             else:
                 is_max_iterations = "Agent stopped due to max iterations" in output_text or steps_count >= profile_max_iterations
@@ -531,7 +531,7 @@ async def execute_harnessed_agent_runner_async(
             written_files_in_run = _extract_written_files(steps)
             if written_files_in_run:
                 if not output_text or "Agent stopped due to max" in output_text or not output_text.strip():
-                    output_text = format_written_files_summary(written_files_in_run)
+                    output_text = format_written_files_summary(written_files_in_run, session_id)
                 is_max_iterations = False
             else:
                 is_max_iterations = "Agent stopped due to max iterations" in output_text or steps_count >= profile_max_iterations
